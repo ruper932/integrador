@@ -47,6 +47,8 @@ static volatile uint32_t lastPulseMs = 0;
 static uint32_t lastSampleMs = 0;
 static uint32_t lastSuccessMs = 0;
 static uint32_t lastWifiAttemptMs = 0;
+static uint32_t wifiAttempts = 0;  // se reinicia al conectarse
+constexpr uint32_t WIFI_RETRY_MS = 15000;
 static uint32_t lastFirmwareCheckMs = 0;
 static bool firmwareChecked = false;
 
@@ -179,11 +181,16 @@ static void sample() {
 }
 
 static void ensureWifi() {
-  if (WiFi.status() == WL_CONNECTED) return;
-  // El primer intento es inmediato; luego, uno cada 30 s mientras no haya conexión.
-  if (lastWifiAttemptMs != 0 && millis() - lastWifiAttemptMs < 30000) return;
+  if (WiFi.status() == WL_CONNECTED) {
+    wifiAttempts = 0;
+    return;
+  }
+  // El primer intento es inmediato; luego, uno cada 15 s (el mismo ritmo con que el servidor espera sus
+  // 3 intentos de reconexión antes de abrir la incidencia «sin conexión»).
+  if (lastWifiAttemptMs != 0 && millis() - lastWifiAttemptMs < WIFI_RETRY_MS) return;
   lastWifiAttemptMs = millis();
-  Serial.println("[INFO] Conectando a WiFi…");
+  wifiAttempts++;
+  Serial.printf("[INFO] Conectando a WiFi (intento %u)…\n", (unsigned)wifiAttempts);
   WiFi.begin(cfg.wifiSsid.c_str(), cfg.wifiPassword.c_str());
 }
 

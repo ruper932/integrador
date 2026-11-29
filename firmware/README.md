@@ -26,7 +26,13 @@ set sample_s 60                 # intervalo de muestreo inicial (5–3600 s); lu
 save
 ```
 
-`show` muestra la configuración sin revelar la API key; `clear` la borra.
+`show` muestra la configuración sin revelar la API key; `clear` la borra; `sensores` muestra qué
+direcciones I²C responden (BME280/BMP280 en `0x76` o `0x77`) y si el DHT contesta, para revisar el
+cableado en el sitio.
+
+Lo habitual es no escribir nada de esto a mano: **Firmware de estaciones → Primera instalación por USB**
+(o **Solo configurar**, para un ESP32 que ya tiene el firmware) carga esta configuración desde el navegador,
+con una API key nueva que no se muestra.
 
 ## Sensores y códigos
 
@@ -79,7 +85,21 @@ Para volver atrás, se asigna la versión anterior.
 ## Prueba en banco
 
 `pruebas/prueba_sensores.cpp` es el sketch con el que se probaron el DHT y el BME280: crea su propia
-red Wi-Fi y guarda un CSV. No se compila con el firmware.
+red Wi-Fi y guarda un CSV. No forma parte del firmware de la estación: tiene su propio entorno de
+PlatformIO, el único que usa las bibliotecas DHT de Adafruit. La contraseña de su red se completa antes de
+compilarlo (no se versiona):
+
+```bash
+pio run -e prueba_sensores -t upload
+```
+
+## Lector del DHT (firmware 0.3.4)
+
+El firmware no usa la biblioteca de Adafruit para el DHT: espera los pulsos con las interrupciones
+desactivadas y, con el sensor ausente o mal conectado, el vigilante del ESP32 lo reiniciaba en bucle. El
+lector propio (`src/dht_sensor.cpp`) limita cada espera (peor caso ≈ 13 ms), envía `null` si el sensor no
+responde y reconoce por el contenido si responde en formato DHT11 o DHT22. Al arrancar, el primer intento de
+Wi-Fi es inmediato.
 
 
 ## Intervalo de muestreo desde el sistema (firmware 0.3.0)
