@@ -6,7 +6,7 @@ import { useForm } from 'react-hook-form'
 import { useSearchParams } from 'react-router'
 import { z } from 'zod'
 
-import { EmptyState, ErrorAlert, Field, Loading, NativeSelect, NextStepCard, Notice, PageHeader, Pagination, StatCard, YourTurnBadge, type ToneColor } from '@/components/common'
+import { EmptyState, ErrorAlert, Field, Loading, NativeSelect, NextStepCard, Notice, PageHeader, Pagination, StatCard, YourTurnBadge } from '@/components/common'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -32,12 +32,12 @@ const TABS: { scope: Scope; label: string; permission: string }[] = [
   { scope: 'all', label: 'Todas las solicitudes', permission: 'reubicaciones.supervisar' },
   { scope: 'mine', label: 'Mis solicitudes', permission: 'reubicaciones.solicitar' },
 ]
-const STATUS_STYLE: Record<RelocationStatus, { tone: 'info' | 'secondary' | 'warning' | 'success' | 'danger'; icon: LucideIcon; color: ToneColor }> = {
-  pendiente: { tone: 'info', icon: CircleDot, color: 'rose' },
-  aceptado: { tone: 'secondary', icon: UserCheck, color: 'lavender' },
-  en_progreso: { tone: 'warning', icon: Truck, color: 'peach' },
-  finalizado: { tone: 'success', icon: CheckCircle2, color: 'mint' },
-  rechazado: { tone: 'danger', icon: Ban, color: 'blue' },
+const STATUS_STYLE: Record<RelocationStatus, { tone: 'info' | 'secondary' | 'warning' | 'success' | 'danger'; icon: LucideIcon }> = {
+  pendiente: { tone: 'info', icon: CircleDot },
+  aceptado: { tone: 'secondary', icon: UserCheck },
+  en_progreso: { tone: 'warning', icon: Truck },
+  finalizado: { tone: 'success', icon: CheckCircle2 },
+  rechazado: { tone: 'danger', icon: Ban },
 }
 
 /** Datos del resumen de atrapanieblas que necesita el formulario (ubicación actual y solicitud en curso). */
@@ -510,8 +510,8 @@ function Summary({ summary, attend }: { summary: RelocationSummary; attend: bool
   if (attend) {
     return (
       <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard color="rose" label="Solicitudes por atender" value={summary.open ?? 0} icon={Inbox} tone={summary.open ? 'warning' : undefined} />
-        <StatCard color="peach" label="Mis traslados en curso" value={summary.assigned_active ?? 0} icon={Truck} />
+        <StatCard label="Solicitudes por atender" value={summary.open ?? 0} icon={Inbox} tone={summary.open ? 'warning' : undefined} />
+        <StatCard label="Mis traslados en curso" value={summary.assigned_active ?? 0} icon={Truck} />
       </div>
     )
   }
@@ -520,7 +520,7 @@ function Summary({ summary, attend }: { summary: RelocationSummary; attend: bool
   return (
     <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-5">
       {RELOCATION_STATUS_ORDER.map((s) => (
-        <StatCard key={s} color={STATUS_STYLE[s].color} label={RELOCATION_STATUS_LABELS[s]} value={counts[s] ?? 0} />
+        <StatCard key={s} label={RELOCATION_STATUS_LABELS[s]} value={counts[s] ?? 0} />
       ))}
     </div>
   )
@@ -555,7 +555,7 @@ export function RelocationsPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Operaciones"
+        eyebrow="Operación en campo"
         title="Reubicación de atrapanieblas"
         description={
           can('reubicaciones.atender')

@@ -61,16 +61,6 @@
     --color-danger: var(--danger);
     --color-danger-soft: var(--danger-soft);
     --color-grid: var(--grid);
-    --color-tone-blue: var(--tone-blue);
-    --color-tone-blue-foreground: var(--tone-blue-foreground);
-    --color-tone-mint: var(--tone-mint);
-    --color-tone-mint-foreground: var(--tone-mint-foreground);
-    --color-tone-peach: var(--tone-peach);
-    --color-tone-peach-foreground: var(--tone-peach-foreground);
-    --color-tone-lavender: var(--tone-lavender);
-    --color-tone-lavender-foreground: var(--tone-lavender-foreground);
-    --color-tone-rose: var(--tone-rose);
-    --color-tone-rose-foreground: var(--tone-rose-foreground);
     --shadow-card: var(--shadow);
     /* Texto pequeño (metadatos, ayudas, ejes): 13 px en lugar de 12 para leerse sin esfuerzo. */
     --text-xs: 0.8125rem;
@@ -144,19 +134,11 @@
     --danger: #a23a3a;
     --danger-soft: #fbe3e3;
     --grid: #eee6db;
-    /* Tonos de acento para distinguir indicadores y secciones (fondo suave + texto oscuro, ≥ 5,5:1). */
-    --tone-blue: #dbe8fb;
-    --tone-blue-foreground: #1d4e89;
-    --tone-mint: #dfebe3;
-    --tone-mint-foreground: #2b4d3b;
-    --tone-peach: #f3e5d6;
-    --tone-peach-foreground: #7a4a1e;
-    --tone-lavender: #e9e2fa;
-    --tone-lavender-foreground: #4f3a8f;
-    --tone-rose: #fbe0e6;
-    --tone-rose-foreground: #8f2f45;
     --shadow: 0 1px 2px rgba(43, 77, 59, 0.05), 0 1px 3px rgba(43, 77, 59, 0.06);
     --hover-shadow: 0 0 0 1px #e9dfd3, 0 2px 6px rgba(43, 77, 59, 0.08);
+    /* Barras de desplazamiento: salvia suave en reposo, más marcada al pasar el mouse por la zona. */
+    --scrollbar-thumb: #cddbd2;
+    --scrollbar-thumb-hover: #8fae9a;
 }
 
 /* Modo oscuro: verde muy oscuro con texto crema y la salvia clara como acento. */
@@ -211,18 +193,10 @@
     --danger: #f2a7a7;
     --danger-soft: #3d2224;
     --grid: #2a342e;
-    --tone-blue: #223150;
-    --tone-blue-foreground: #cfe0fb;
-    --tone-mint: #1f3a2c;
-    --tone-mint-foreground: #cfe6d7;
-    --tone-peach: #3d3022;
-    --tone-peach-foreground: #f1d9bf;
-    --tone-lavender: #30284a;
-    --tone-lavender-foreground: #ddd3f7;
-    --tone-rose: #45242d;
-    --tone-rose-foreground: #f7c9d3;
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
     --hover-shadow: 0 0 0 1px #2e3a33, 0 2px 8px rgba(0, 0, 0, 0.4);
+    --scrollbar-thumb: #36473c;
+    --scrollbar-thumb-hover: #56735f;
 }
 
 @layer base {
@@ -244,6 +218,28 @@
     outline: 3px solid var(--ring);
     outline-offset: 2px;
   }
+  /* Barras de desplazamiento con los colores del sitio en todas las zonas con scroll (la propiedad se
+     hereda). Safari anterior a la versión 26 no la admite: usa los pseudoelementos de WebKit de abajo. */
+  html {
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+  }
+  @supports not (scrollbar-color: auto) {
+    ::-webkit-scrollbar {
+      width: 10px;
+      height: 10px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      border: 3px solid transparent;
+      border-radius: 999px;
+      background: var(--scrollbar-thumb) padding-box;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background-color: var(--scrollbar-thumb-hover);
+    }
+  }
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
@@ -254,3 +250,17 @@
     }
   }
 }
+
+/* Barra fina para paneles con scroll propio (menú lateral): discreta en reposo y visible al pasar el mouse. */
+@utility scroll-sitio {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+  &:hover,
+  &:focus-within {
+    scrollbar-color: var(--scrollbar-thumb-hover) transparent;
+  }
+  &::-webkit-scrollbar {
+    width: 6px;
+  }
+}
+

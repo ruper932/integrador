@@ -65,7 +65,7 @@ export function AuditPage() {
                     <TableCell>{log.username ?? '—'}</TableCell>
                     <TableCell className="font-mono text-xs">{log.action}</TableCell>
                     <TableCell>{log.entity_type ? `${log.entity_type} #${log.entity_id ?? ''}` : '—'}</TableCell>
-                    <TableCell className="max-w-sm truncate font-mono text-xs" title={JSON.stringify(log.details)}>
+                    <TableCell className="max-w-72 truncate font-mono text-xs" title={JSON.stringify(log.details)}>
                       {log.details ? JSON.stringify(log.details) : '—'}
                     </TableCell>
                     <TableCell>{log.ip_address ?? '—'}</TableCell>

@@ -248,7 +248,7 @@ export function InventoryPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Operaciones"
+        eyebrow="Operación en campo"
         title="Inventario IoT"
         description="Componentes, consumibles y herramientas para el hardware IoT y los atrapanieblas."
       />

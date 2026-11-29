@@ -169,7 +169,7 @@ export function AnalysisPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Principal"
+        eyebrow="Análisis y predicción"
         title="Análisis estadístico"
         description="Indicadores del periodo elegido: captación, variables ambientales, calidad de los datos y operación. Si no indica fechas, se usan los últimos 30 días."
       />
@@ -199,9 +199,8 @@ export function AnalysisPage() {
           {a.capture && (
             <>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <StatCard color="blue" label="Agua captada en el periodo" value={num(a.capture.total)} unit="L" icon={Droplets} />
+                <StatCard label="Agua captada en el periodo" value={num(a.capture.total)} unit="L" icon={Droplets} />
                 <StatCard
-                  color="lavender"
                   label="Promedio diario"
                   value={num(a.capture.daily.mean)}
                   unit="L/día"
@@ -209,14 +208,12 @@ export function AnalysisPage() {
                   foot={`Mediana ${num(a.capture.daily.median)} L · desviación ${num(a.capture.daily.std)} L`}
                 />
                 <StatCard
-                  color="peach"
                   label="Días con captación"
                   value={a.capture.days_with_capture}
                   icon={CalendarCheck}
                   foot={`de ${a.capture.days_with_data} días con datos${a.capture.best_day ? ` · máximo el ${a.capture.best_day}` : ''}`}
                 />
                 <StatCard
-                  color="mint"
                   label="Lecturas válidas"
                   value={pct(a.quality?.valid_share)}
                   icon={ShieldCheck}
@@ -275,7 +272,7 @@ export function AnalysisPage() {
                   ) : (
                     <ChartOrTable
                       title="captación por atrapanieblas"
-                      chart={<CategoryBars color="var(--chart-2)" unit=" L" rows={a.capture.by_fog_collector.map((f) => ({ label: f.name, value: f.total }))} />}
+                      chart={<CategoryBars unit=" L" rows={a.capture.by_fog_collector.map((f) => ({ label: f.name, value: f.total }))} />}
                       table={<CategoryTable unit=" L" rows={a.capture.by_fog_collector.map((f) => ({ label: f.name, value: f.total }))} />}
                     />
                   )}
@@ -387,7 +384,7 @@ export function AnalysisPage() {
 
               <div className="grid gap-5 lg:grid-cols-2">
                 <Section title="Calidad de las lecturas">
-                  <ChartOrTable title="calidad de las lecturas" chart={<CategoryBars color="var(--chart-2)" rows={toRows(a.quality?.by_quality ?? {}, QUALITY_LABELS)} />} table={<Counts data={a.quality?.by_quality ?? {}} labels={QUALITY_LABELS} />} />
+                  <ChartOrTable title="calidad de las lecturas" chart={<CategoryBars rows={toRows(a.quality?.by_quality ?? {}, QUALITY_LABELS)} />} table={<Counts data={a.quality?.by_quality ?? {}} labels={QUALITY_LABELS} />} />
                 </Section>
                 <Section title="Lecturas válidas por estación">
                   <Table>
@@ -419,9 +416,9 @@ export function AnalysisPage() {
                     <div className="text-xl font-semibold tabular-nums">{num(a.incidents.hours_to_finish.mean)}</div>
                   </div>
                 </div>
-                <ChartOrTable title="reportes por estado" chart={<CategoryBars color="var(--chart-3)" rows={toRows(a.incidents.by_status, STATUS_LABELS)} />} table={<Counts data={a.incidents.by_status} labels={STATUS_LABELS} />} />
+                <ChartOrTable title="reportes por estado" chart={<CategoryBars rows={toRows(a.incidents.by_status, STATUS_LABELS)} />} table={<Counts data={a.incidents.by_status} labels={STATUS_LABELS} />} />
                 <div className="mt-3">
-                  <ChartOrTable title="reportes por prioridad" chart={<CategoryBars color="var(--chart-5)" rows={toRows(a.incidents.by_priority, PRIORITY_LABELS)} />} table={<Counts data={a.incidents.by_priority} labels={PRIORITY_LABELS} />} />
+                  <ChartOrTable title="reportes por prioridad" chart={<CategoryBars rows={toRows(a.incidents.by_priority, PRIORITY_LABELS)} />} table={<Counts data={a.incidents.by_priority} labels={PRIORITY_LABELS} />} />
                 </div>
               </Section>
             )}
@@ -430,9 +427,9 @@ export function AnalysisPage() {
                 title="Mantenimientos finalizados"
                 subtitle={`${a.maintenance.total} en el periodo · ${a.maintenance.from_incidents} por reportes de incidencia · ${a.maintenance.with_parts} con repuestos`}
               >
-                <ChartOrTable title="mantenimientos por tipo" chart={<CategoryBars color="var(--chart-4)" rows={toRows(a.maintenance.by_type, TYPE_LABELS)} />} table={<Counts data={a.maintenance.by_type} labels={TYPE_LABELS} />} />
+                <ChartOrTable title="mantenimientos por tipo" chart={<CategoryBars rows={toRows(a.maintenance.by_type, TYPE_LABELS)} />} table={<Counts data={a.maintenance.by_type} labels={TYPE_LABELS} />} />
                 <div className="mt-3">
-                  <ChartOrTable title="estado final de los componentes" chart={<CategoryBars color="var(--chart-2)" rows={toRows(a.maintenance.by_final_status, FINAL_LABELS)} />} table={<Counts data={a.maintenance.by_final_status} labels={FINAL_LABELS} />} />
+                  <ChartOrTable title="estado final de los componentes" chart={<CategoryBars rows={toRows(a.maintenance.by_final_status, FINAL_LABELS)} />} table={<Counts data={a.maintenance.by_final_status} labels={FINAL_LABELS} />} />
                 </div>
               </Section>
             )}

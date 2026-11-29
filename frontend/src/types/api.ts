@@ -220,6 +220,8 @@ export interface ProvisionalStation {
   captado_hoy_litros: number | null
   variables: Record<string, number | null>
   faltantes: string[]
+  /** Variables que la estación no midió, tomadas de la climatología de Titicachi (NASA POWER). */
+  completadas: string[]
 }
 
 export interface ProvisionalPrediction {
@@ -290,12 +292,21 @@ export interface Reading {
   quality_detail: string | null
 }
 
-export interface DeviceStatusItem {
+/** Conexión según la regla del servidor (intervalo de envío + 3 intentos de reconexión de 15 s). */
+export type StationConnection = 'al_dia' | 'reconectando' | 'desactualizado' | 'sin_comunicacion'
+
+export interface StationLink {
+  status: ComponentStatus | string
+  last_seen_at: string | null
+  connection: StationConnection
+  reconnect_attempt: number | null
+}
+
+export interface DeviceStatusItem extends StationLink {
   id: number
   code: string
   name: string
   status: ComponentStatus
-  last_seen_at: string | null
   minutes_since_last_seen: number | null
   is_stale: boolean
 }
@@ -612,6 +623,80 @@ export interface LiveData {
     last_seen_at: string | null
     sample_interval_s: number
     is_stale: boolean
+    connection: StationConnection
+    reconnect_attempt: number | null
   }
   variables: LiveVariable[]
+}
+
+export interface BackupRun {
+  id: number
+  policy_code: string
+  started_at: string
+  finished_at: string | null
+  status: 'ok' | 'error'
+  file_name: string | null
+  size_bytes: number | null
+  compressed: boolean
+  removed_at: string | null
+  detail: string | null
+}
+
+export interface BackupPolicy {
+  code: 'usuarios' | 'lecturas' | 'sistema'
+  name: string
+  description: string
+  enabled: boolean
+  interval_hours: number
+  compress_after_days: number
+  retention_days: number | null
+  requested_at: string | null
+  updated_at: string
+  last_ok: BackupRun | null
+  last_error: BackupRun | null
+  next_due: string | null
+  files: number
+  compressed_files: number
+  stored_bytes: number
+}
+
+export interface BackupsOverview {
+  policies: BackupPolicy[]
+  recent_runs: BackupRun[]
+}
+
+
+export interface Prediction {
+  id: number
+  device_id: number
+  device_code: string
+  device_name: string
+  base_date: string
+  target_date: string
+  generated_at: string
+  origin: 'automatica' | 'solicitada' | 'retrospectiva'
+  status: 'generada' | 'datos_insuficientes'
+  result_liters: number | null
+  actual_liters: number | null
+  error_liters: number | null
+  day_complete: boolean
+  model_version: string
+  mesh_area_m2: number | null
+  variables: Record<string, number | null>
+  missing: string[]
+  /** Variables completadas con la climatología de Titicachi (NASA POWER). */
+  filled: string[]
+}
+
+export interface PredictionComparison {
+  date_from: string
+  date_to: string
+  summary: {
+    days_compared: number
+    mae_liters: number | null
+    bias_liters: number | null
+    total_estimated_liters: number | null
+    total_actual_liters: number | null
+  }
+  items: Prediction[]
 }

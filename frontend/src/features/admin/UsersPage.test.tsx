@@ -40,7 +40,8 @@ afterEach(() => vi.restoreAllMocks())
 
 test('restablecer clave pide confirmación en un modal y muestra ahí la contraseña temporal', async () => {
   const { post } = renderPage()
-  await userEvent.click(await screen.findByRole('button', { name: /Restablecer clave/ }))
+  await userEvent.click(await screen.findByRole('button', { name: /Más acciones para Juana Mamani/ }))
+  await userEvent.click(await screen.findByRole('menuitem', { name: /Restablecer clave/ }))
   const dialog = screen.getByRole('dialog', { name: 'Restablecer la contraseña de Juana Mamani' })
   expect(within(dialog).getByText('Se cerrarán todas sus sesiones abiertas.')).toBeInTheDocument()
   expect(post).not.toHaveBeenCalled()
@@ -54,7 +55,8 @@ test('restablecer clave pide confirmación en un modal y muestra ahí la contras
 
 test('cancelar la desactivación no cambia nada', async () => {
   const { put } = renderPage()
-  await userEvent.click(await screen.findByRole('button', { name: /Desactivar/ }))
+  await userEvent.click(await screen.findByRole('button', { name: /Más acciones para Juana Mamani/ }))
+  await userEvent.click(await screen.findByRole('menuitem', { name: /Desactivar/ }))
   const dialog = screen.getByRole('dialog', { name: 'Desactivar a Juana Mamani' })
   await userEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }))
   expect(put).not.toHaveBeenCalled()

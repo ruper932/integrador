@@ -17,13 +17,12 @@ import { FilterToolbar } from '@/features/reports/FilterToolbar'
 import { listParams } from '@/features/reports/params'
 import type { FilterValues } from '@/features/reports/ReportFilterField'
 import {
-  BADGE,
-  connection,
+  connectionBadge,
   refreshStations,
   useFogCollectors,
   useStationSummary, useLocations, useSensors, useSensorTypes, useTanks } from '@/features/devices/api'
 import { api } from '@/lib/api'
-import { formatDateTime } from '@/lib/format'
+import { formatDateTime, relativeTime } from '@/lib/format'
 import { code, name, numberOrNull, optionalNumber } from '@/lib/validation'
 import type { Device, DeviceStatusItem, DeviceWithKey, FogCollector, SensorType, Tank } from '@/types/api'
 
@@ -328,7 +327,7 @@ function SensorFields({
 /** Un componente activo muestra si su estación comunica; el resto, su estado administrativo. */
 function LiveStatus({ status, station }: { status: string; station: DeviceStatusItem | undefined }) {
   if (status !== 'activo' || !station) return <StatusBadge value={status} />
-  const state = BADGE[connection(station)]
+  const state = connectionBadge(station)
   return <Badge variant={state.variant}>{state.label}</Badge>
 }
 
@@ -372,7 +371,7 @@ export function DevicesPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Operaciones"
+        eyebrow="Infraestructura IoT"
         title="Dispositivos y sensores"
         description="Estaciones ESP32, sus credenciales y los sensores asociados."
         actions={
@@ -482,8 +481,9 @@ export function DevicesPage() {
                       {device.name} <LiveStatus status={device.status} station={station} />
                     </CardTitle>
                     <CardDescription>
-                      {device.code} · Firmware {device.firmware_version ?? '—'} · Última comunicación{' '}
-                      {formatDateTime(device.last_seen_at)}
+                      {device.code} · Firmware {device.firmware_version ?? '—'} · Última conexión{' '}
+                      {formatDateTime(station?.last_seen_at ?? device.last_seen_at)}
+                      {station?.last_seen_at && station.connection !== 'al_dia' && ` (${relativeTime(station.last_seen_at)})`}
                     </CardDescription>
                   </div>
                   {canManage && (

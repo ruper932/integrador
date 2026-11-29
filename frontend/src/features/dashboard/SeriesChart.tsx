@@ -5,18 +5,10 @@ import { formatNumber } from '@/lib/format'
 import type { Bucket, Series } from '@/types/api'
 import { BarChart3 } from 'lucide-react'
 
-// Colores tomados del tema (claro/oscuro) mediante variables CSS.
-// Una sola serie por gráfico (el título la nombra) y un único eje Y. Sin animaciones:
-// los equipos de la institución pueden ser modestos. Cada variable tiene su color para
-// reconocerla de un vistazo; las no listadas usan el azul del agua.
-export const SERIES_COLOR: Record<string, string> = {
-  temperatura: 'var(--chart-3)',
-  humedad_relativa: 'var(--chart-2)',
-  presion_atmosferica: 'var(--chart-4)',
-  velocidad_viento: 'var(--chart-5)',
-  direccion_viento: 'var(--chart-5)',
-  niebla: 'var(--chart-4)',
-}
+// Una sola serie por gráfico (el título la nombra) y un único eje Y, sin animaciones: los equipos de la
+// institución pueden ser modestos. Todas las variables usan el color de datos del tema: el título ya dice
+// cuál es, y el color queda para comparar (real vs. estimado) y para los estados.
+export const SERIES_COLOR = 'var(--chart-1)'
 const GRID = 'var(--grid)'
 const AXIS = 'var(--muted-foreground)'
 
@@ -43,7 +35,7 @@ export function seriesSummary(series: Series): { value: number | null; suffix: s
 
 export function SeriesChart({ series }: { series: Series }) {
   const unit = series.sensor_type.unit
-  const SERIES = SERIES_COLOR[series.sensor_type.code] ?? 'var(--chart-1)'
+  const SERIES = SERIES_COLOR
   const incremental = series.aggregation === 'incremental'
   const data = series.points.map((p) => ({ x: label(p.bucket, series.bucket), value: p.value, count: p.count }))
 

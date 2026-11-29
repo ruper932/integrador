@@ -38,7 +38,7 @@ export function MaintenancePage() {
   return (
     <>
       <PageHeader
-        eyebrow="Operaciones"
+        eyebrow="Operación en campo"
         title="Mantenimiento"
         description="Mantenimientos y reemplazos de componentes, incluidos los que atienden reportes de incidencia."
         actions={
@@ -133,15 +133,15 @@ export function MaintenancePage() {
                       {r.sensor_code && ` / ${r.sensor_code}`}
                     </TableCell>
                     <TableCell>{r.maintenance_type ? TYPE_LABELS[r.maintenance_type] : '—'}</TableCell>
-                    <TableCell className="max-w-xs whitespace-normal">
+                    <TableCell className="min-w-52 max-w-sm whitespace-normal">
                       {r.description ?? <span className="text-muted-foreground">Pendiente de finalizar</span>}
                     </TableCell>
-                    <TableCell className="whitespace-normal">
+                    <TableCell className="min-w-28 whitespace-normal">
                       {r.items.length === 0
                         ? '—'
                         : r.items.map((i) => `${i.item_code} × ${formatNumber(i.quantity, 3)}`).join(', ')}
                     </TableCell>
-                    <TableCell>{r.user_full_name}</TableCell>
+                    <TableCell className="min-w-36 whitespace-normal">{r.user_full_name}</TableCell>
                     <TableCell>
                       {r.final_status ? <StatusBadge value={r.final_status} label={FINAL_LABELS[r.final_status]} /> : '—'}
                     </TableCell>

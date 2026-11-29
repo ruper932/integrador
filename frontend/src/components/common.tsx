@@ -125,16 +125,6 @@ export function EmptyState({
   )
 }
 
-export type ToneColor = 'blue' | 'mint' | 'peach' | 'lavender' | 'rose'
-
-const TONE_COLOR: Record<ToneColor, string> = {
-  blue: 'bg-tone-blue text-tone-blue-foreground',
-  mint: 'bg-tone-mint text-tone-mint-foreground',
-  peach: 'bg-tone-peach text-tone-peach-foreground',
-  lavender: 'bg-tone-lavender text-tone-lavender-foreground',
-  rose: 'bg-tone-rose text-tone-rose-foreground',
-}
-
 export function StatCard({
   label,
   value,
@@ -142,7 +132,6 @@ export function StatCard({
   icon: Icon,
   foot,
   tone,
-  color = 'blue',
 }: {
   label: string
   value: ReactNode
@@ -150,14 +139,14 @@ export function StatCard({
   icon?: LucideIcon
   foot?: ReactNode
   tone?: 'success' | 'warning'
-  color?: ToneColor
 }) {
+  // Ícono en un solo tono neutro: el color queda para los estados (pie en verde o ámbar), no para decorar.
   return (
-    <div className="bg-card shadow-card min-w-0 rounded-xl border p-4 sm:p-5">
+    <div className="bg-card min-w-0 rounded-xl border p-4 sm:p-5">
       <div className="text-muted-foreground flex items-center justify-between gap-2 text-sm">
         <span>{label}</span>
         {Icon && (
-          <span className={cn('hidden rounded-lg p-2 sm:inline-flex', TONE_COLOR[color])}>
+          <span className="bg-accent text-accent-foreground hidden rounded-lg p-2 sm:inline-flex">
             <Icon className="size-5" aria-hidden />
           </span>
         )}
@@ -180,15 +169,16 @@ export function StatCard({
   )
 }
 
-/** Encabezado de tarjeta al estilo de la plantilla: título, subtítulo y acciones con separador. */
+/** Encabezado de tarjeta: título, subtítulo y acciones, separados del contenido por una línea fina. */
 export function CardHead({ title, subtitle, actions }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="-mt-(--card-spacing) bg-muted/60 flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4">
+    <div className="-mt-(--card-spacing) flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4">
       <div className="min-w-0">
         <h2 className="text-sm font-semibold">{title}</h2>
         {subtitle && <div className="text-muted-foreground mt-0.5 text-xs">{subtitle}</div>}
       </div>
-      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+      {/* Puede encogerse: en pantallas angostas los controles pasan a otra línea en vez de salirse de la tarjeta. */}
+      {actions && <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2">{actions}</div>}
     </div>
   )
 }
@@ -314,13 +304,26 @@ const BADGE_ICON: Partial<Record<BadgeTone, LucideIcon>> = {
   danger: XCircle,
 }
 
+/**
+ * Estado de un registro. Lo normal (válida, activo, operativo, finalizado…) se muestra como texto con ícono,
+ * sin fondo, para que en una tabla larga resalten solo las advertencias y los errores.
+ */
 export function StatusBadge({ value, label }: { value: string; label?: string }) {
   const tone = STATUS[value] ?? 'secondary'
   const Icon = BADGE_ICON[tone]
+  const text = label ?? value.replaceAll('_', ' ')
+  if (tone === 'success' && Icon) {
+    return (
+      <span className="text-success inline-flex items-center gap-1 text-xs font-medium whitespace-nowrap">
+        <Icon className="size-3.5" aria-hidden />
+        {text}
+      </span>
+    )
+  }
   return (
     <Badge variant={tone}>
       {Icon && <Icon aria-hidden />}
-      {label ?? value.replaceAll('_', ' ')}
+      {text}
     </Badge>
   )
 }

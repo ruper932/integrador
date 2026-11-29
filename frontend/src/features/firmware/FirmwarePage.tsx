@@ -193,7 +193,7 @@ export function FirmwarePage() {
   return (
     <>
       <PageHeader
-        eyebrow="Operaciones"
+        eyebrow="Infraestructura IoT"
         title="Firmware de estaciones"
         description="Cargue el firmware compilado del ESP32 (DHT11 + BME280), instálelo por USB en una estación nueva y actualice las demás por la red local."
       />

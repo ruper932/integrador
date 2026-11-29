@@ -1,31 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
-import {
-  Boxes,
-  BrainCircuit,
-  ChevronUp,
-  ClipboardList,
-  CloudFog,
-  Cpu,
-  HardDriveUpload,
-  ChartColumn,
-  History,
-  KeyRound,
-  LayoutDashboard,
-  MonitorDot,
-  LifeBuoy,
-  LogOut,
-  Menu,
-  MessageSquareWarning,
-  Moon,
-  Sun,
-  Truck,
-  UserRound,
-  Users,
-  Wrench,
-  type LucideIcon,
-} from 'lucide-react'
+import { ChevronUp, KeyRound, LogOut, Menu, Moon, Sun, UserRound } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
+import { Navigate, Outlet, useLocation, useNavigate } from 'react-router'
+
+import { NAV, type NavBadge } from '@/app/navigation'
+import { SidebarNav } from '@/app/SidebarNav'
 
 import { Loading, Notice } from '@/components/common'
 import { Button } from '@/components/ui/button'
@@ -38,82 +17,16 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { useLogout, useMe } from '@/features/auth/useAuth'
+import { useLiveStations } from '@/features/devices/live'
 import { StationStatusPanel } from '@/features/devices/StationStatusPanel'
 import { useIncidentSummary } from '@/features/incidents/api'
 import { HighAlertGate } from '@/features/incidents/IncidentAlerts'
 import { NotificationBell } from '@/features/incidents/NotificationBell'
 import { useTheme } from '@/hooks/useTheme'
 import { api } from '@/lib/api'
-import { allowed, INCIDENT_PERMISSIONS, RELOCATION_PERMISSIONS } from '@/lib/permissions'
+import { allowed, INCIDENT_PERMISSIONS } from '@/lib/permissions'
 import { cn } from '@/lib/utils'
 import type { InventoryItem, Me, Page, RecoveryRequest, RelocationSummary } from '@/types/api'
-
-interface NavItem {
-  to: string
-  label: string
-  icon: LucideIcon
-  /** Permiso requerido; con una lista basta cualquiera de ellos. Sin permiso: visible para cualquier rol. */
-  permission?: string | string[]
-  badge?: 'lowStock' | 'pendingRecovery' | 'openIncidents' | 'openRelocations'
-}
-
-interface NavGroup {
-  label: string
-  items: NavItem[]
-}
-
-// La visibilidad es solo una ayuda de interfaz: el backend valida cada permiso.
-const NAV: NavGroup[] = [
-  {
-    label: 'Principal',
-    items: [
-      { to: '/', label: 'Resumen general', icon: LayoutDashboard, permission: 'dashboard.consultar' },
-      { to: '/monitoreo', label: 'Monitoreo en vivo', icon: MonitorDot, permission: 'dashboard.consultar' },
-      { to: '/historicos', label: 'Histórico de lecturas', icon: History, permission: 'mediciones.consultar' },
-      { to: '/analisis', label: 'Análisis estadístico', icon: ChartColumn, permission: 'reportes.generar' },
-      // Provisional: modelo entrenado con datos simulados (ver backend/app/business/ml/prediction_service.py).
-      { to: '/estimacion', label: 'Estimación de volumen', icon: BrainCircuit },
-    ],
-  },
-  {
-    label: 'Operaciones',
-    items: [
-      { to: '/atrapanieblas', label: 'Atrapanieblas', icon: CloudFog, permission: 'infraestructura.consultar' },
-      { to: '/dispositivos', label: 'Dispositivos y sensores', icon: Cpu, permission: 'infraestructura.consultar' },
-      { to: '/inventario', label: 'Inventario IoT', icon: Boxes, permission: 'inventario.consultar', badge: 'lowStock' },
-      {
-        to: '/incidencias',
-        label: 'Reportes de incidencia',
-        icon: MessageSquareWarning,
-        permission: INCIDENT_PERMISSIONS,
-        badge: 'openIncidents',
-      },
-      {
-        to: '/reubicaciones',
-        label: 'Reubicaciones',
-        icon: Truck,
-        permission: RELOCATION_PERMISSIONS,
-        badge: 'openRelocations',
-      },
-      { to: '/mantenimiento', label: 'Mantenimiento', icon: Wrench, permission: 'mantenimiento.consultar' },
-      { to: '/firmware', label: 'Firmware de estaciones', icon: HardDriveUpload, permission: 'firmware.gestionar' },
-    ],
-  },
-  {
-    label: 'Administración',
-    items: [
-      { to: '/usuarios', label: 'Usuarios y permisos', icon: Users, permission: 'usuarios.gestionar' },
-      {
-        to: '/recuperaciones',
-        label: 'Recuperaciones',
-        icon: LifeBuoy,
-        permission: 'recuperacion.gestionar',
-        badge: 'pendingRecovery',
-      },
-      { to: '/auditoria', label: 'Auditoría', icon: ClipboardList, permission: 'auditoria.consultar' },
-    ],
-  },
-]
 
 function initials(user: Me): string {
   const p = user.profile
@@ -122,7 +35,7 @@ function initials(user: Me): string {
   return letters.join('').slice(0, 2)
 }
 
-function useBadges(user: Me) {
+function useBadges(user: Me): Record<NavBadge, number> {
   const canInventory = user.permissions.includes('inventario.consultar')
   const canRecovery = user.permissions.includes('recuperacion.gestionar')
   const canAttend = user.permissions.includes('incidencias.atender')
@@ -155,6 +68,9 @@ function useBadges(user: Me) {
     openRelocations: canRelocate ? (relocations.data?.open ?? 0) : 0,
   }
 }
+
+// Quien ve estaciones o mediciones en alguna pantalla recibe los avisos en tiempo real.
+const LIVE_PERMISSIONS = ['dashboard.consultar', 'infraestructura.consultar', 'mediciones.consultar']
 
 function useServerStatus() {
   return useQuery({
@@ -251,6 +167,8 @@ function Shell({
 }) {
   const badges = useBadges(user)
   const server = useServerStatus()
+  // Avisos en tiempo real del estado de estaciones, sensores y mediciones.
+  useLiveStations(LIVE_PERMISSIONS.some((p) => user.permissions.includes(p)))
   const online = server.data === true
   const groups = NAV.map((g) => ({ ...g, items: g.items.filter((i) => !i.permission || allowed(user.permissions, i.permission)) })).filter(
     (g) => g.items.length > 0,
@@ -282,10 +200,12 @@ function Shell({
         aria-label="Navegación principal"
         inert={isMobile && !mobileOpen}
         className={cn(
-          'bg-sidebar border-sidebar-border fixed inset-y-0 left-0 z-40 flex h-dvh flex-col overflow-x-hidden overflow-y-auto border-r px-3.5 py-5',
+          'bg-sidebar border-sidebar-border scroll-sitio fixed inset-y-0 left-0 z-40 flex h-dvh flex-col overflow-x-hidden overflow-y-auto border-r px-3.5 py-5',
+          // Con el menú desplegado se reserva el lugar de la barra: plegar o desplegar un grupo no mueve nada.
+          !collapsed && '[scrollbar-gutter:stable]',
           isMobile
-            ? cn('w-72 transition-transform duration-200', mobileOpen ? 'translate-x-0' : '-translate-x-full')
-            : cn('transition-[width] duration-200', collapsed ? 'w-[84px]' : 'w-[280px]'),
+            ? cn('w-[300px] max-w-[85vw] transition-transform duration-200', mobileOpen ? 'translate-x-0' : '-translate-x-full')
+            : cn('transition-[width] duration-200', collapsed ? 'w-[84px]' : 'w-[300px]'),
         )}
       >
         <div className={cn('mb-3 flex items-center gap-1', collapsed ? 'flex-col' : 'px-1')}>
@@ -307,49 +227,7 @@ function Shell({
           />
         </div>
 
-        {groups.map((g) => (
-          <nav key={g.label} aria-label={g.label} className="mb-1">
-            {showLabels ? (
-              <div className="text-muted-foreground mx-3 mt-4 mb-2 text-xs font-medium">
-                {g.label}
-              </div>
-            ) : (
-              <div className="bg-sidebar-border mx-3 my-4 h-px" aria-hidden />
-            )}
-            {g.items.map(({ to, label, icon: Icon, badge }) => {
-              const count = badge ? badges[badge] : 0
-              return (
-                <NavLink
-                  key={to}
-                  to={to}
-                  end={to === '/'}
-                  title={collapsed ? label : undefined}
-                  aria-label={collapsed ? label : undefined}
-                  className={({ isActive }) =>
-                    cn(
-                      'text-sidebar-foreground hover:text-foreground hover:bg-transparent hover:shadow-[var(--hover-shadow)] relative my-0.5 flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm',
-                      collapsed && 'justify-center px-0',
-                      isActive &&
-                        'bg-sidebar-accent text-sidebar-accent-foreground hover:bg-sidebar-accent font-medium shadow-[inset_3px_0_0_var(--highlight)] hover:shadow-[inset_3px_0_0_var(--highlight),var(--hover-shadow)]',
-                    )
-                  }
-                >
-                  <Icon className="size-5 shrink-0" aria-hidden />
-                  {showLabels && <span className="truncate">{label}</span>}
-                  {count > 0 &&
-                    (showLabels ? (
-                      <span className="bg-warning-soft text-warning ml-auto min-w-6 rounded-md px-1.5 py-0.5 text-center text-xs font-semibold">
-                        {count}
-                        <span className="sr-only"> pendientes</span>
-                      </span>
-                    ) : (
-                      <span className="bg-warning absolute top-1.5 right-3 size-2.5 rounded-full" aria-label={`${count} pendientes`} />
-                    ))}
-                </NavLink>
-              )
-            })}
-          </nav>
-        ))}
+        <SidebarNav groups={groups} badges={badges} collapsed={collapsed} pathname={pathname} />
 
         <div className="mt-auto pt-6">
           <div

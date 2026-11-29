@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, KeyRound, Plus, UserX } from 'lucide-react'
+import { AlertTriangle, Ellipsis, KeyRound, Plus, UserCheck, UserX } from 'lucide-react'
 import { useState } from 'react'
 
 import { ConfirmDialog } from '@/components/ConfirmDialog'
@@ -7,6 +7,12 @@ import { ErrorAlert, Field, Loading, PageHeader, SecretNotice, StatusBadge } fro
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { UserForm } from '@/features/admin/UserForm'
@@ -219,23 +225,33 @@ export function UsersPage() {
                       <div className="text-muted-foreground text-xs">Último acceso: {formatDateTime(u.last_login_at)}</div>
                     </TableCell>
                     <TableCell>
-                      <div className="flex flex-col items-end gap-1">
-                      <Button size="sm" variant="outline" onClick={() => setMode({ kind: 'edit', user: u })}>
-                        Editar
-                      </Button>
-                      <Button size="sm" variant="ghost" onClick={() => setAction({ kind: 'reset', user: u })}>
-                        <KeyRound /> Restablecer clave
-                      </Button>
-                      {u.id !== me.data?.id &&
-                        (u.is_active ? (
-                          <Button size="sm" variant="ghost" onClick={() => setAction({ kind: 'deactivate', user: u })}>
-                            <UserX /> Desactivar
-                          </Button>
-                        ) : (
-                          <Button size="sm" variant="ghost" onClick={() => reactivate.mutate(u.id)} disabled={reactivate.isPending}>
-                            Reactivar
-                          </Button>
-                        ))}
+                      {/* «Editar» a la vista; las acciones menos frecuentes, con su texto, en «Más acciones». */}
+                      <div className="flex items-center justify-end gap-1">
+                        <Button size="sm" variant="outline" onClick={() => setMode({ kind: 'edit', user: u })}>
+                          Editar
+                        </Button>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button size="icon-sm" variant="ghost" aria-label={`Más acciones para ${u.full_name}`} title="Más acciones">
+                              <Ellipsis />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="w-52">
+                            <DropdownMenuItem onSelect={() => setAction({ kind: 'reset', user: u })}>
+                              <KeyRound /> Restablecer clave
+                            </DropdownMenuItem>
+                            {u.id !== me.data?.id &&
+                              (u.is_active ? (
+                                <DropdownMenuItem variant="destructive" onSelect={() => setAction({ kind: 'deactivate', user: u })}>
+                                  <UserX /> Desactivar
+                                </DropdownMenuItem>
+                              ) : (
+                                <DropdownMenuItem onSelect={() => reactivate.mutate(u.id)} disabled={reactivate.isPending}>
+                                  <UserCheck /> Reactivar
+                                </DropdownMenuItem>
+                              ))}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       </div>
                     </TableCell>
                   </TableRow>

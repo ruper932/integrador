@@ -11,6 +11,7 @@ import { ProfilePage } from '@/features/auth/ProfilePage'
 import { RecoveryRequestPage } from '@/features/auth/RecoveryRequestPage'
 import { DashboardPage } from '@/features/dashboard/DashboardPage'
 import { DevicesPage } from '@/features/devices/DevicesPage'
+import { BackupsPage } from '@/features/admin/BackupsPage'
 import { FirmwarePage } from '@/features/firmware/FirmwarePage'
 import { FogCollectorsPage } from '@/features/fog-collectors/FogCollectorsPage'
 import { IncidentsPage } from '@/features/incidents/IncidentsPage'
@@ -50,6 +51,7 @@ export const router = createBrowserRouter([
       { path: 'usuarios', element: guarded('usuarios.gestionar', <UsersPage />) },
       { path: 'recuperaciones', element: guarded('recuperacion.gestionar', <RecoveryRequestsPage />) },
       { path: 'auditoria', element: guarded('auditoria.consultar', <AuditPage />) },
+      { path: 'respaldos', element: guarded('respaldos.gestionar', <BackupsPage />) },
     ],
   },
 ])

@@ -57,3 +57,16 @@ export function relativeTime(iso: string | null): string {
   if (hours < 48) return `hace ${hours} h`
   return `hace ${Math.round(hours / 24)} días`
 }
+
+/** Tamaño de archivo legible (KB, MB, GB). */
+export function formatBytes(bytes: number | null | undefined): string {
+  if (bytes === null || bytes === undefined) return '—'
+  const units = ['B', 'KB', 'MB', 'GB', 'TB']
+  let value = bytes
+  let unit = 0
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024
+    unit++
+  }
+  return `${formatNumber(value, unit === 0 ? 0 : 1)} ${units[unit]}`
+}

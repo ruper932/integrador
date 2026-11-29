@@ -5,7 +5,7 @@ import { Link } from 'react-router'
 import { EmptyState, ErrorAlert, Loading } from '@/components/common'
 import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { BADGE, connection, useStationSummary } from '@/features/devices/api'
+import { connection, connectionBadge, useStationSummary } from '@/features/devices/api'
 import { relativeTime } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -19,8 +19,9 @@ export function StationStatusPanel({ collapsed, canManage }: { collapsed: boolea
   const devices = summary.data?.devices ?? []
   const online = devices.filter((d) => connection(d) === 'en_linea').length
   const offline = devices.filter((d) => connection(d) === 'sin_conexion').length
+  const reconnecting = devices.filter((d) => connection(d) === 'reconectando').length
   const label = summary.data
-    ? `Estaciones: ${online} en línea, ${offline} sin conexión`
+    ? `Estaciones: ${online} en línea${reconnecting ? `, ${reconnecting} reconectando` : ''}, ${offline} sin conexión`
     : 'Estado de las estaciones'
 
   return (
@@ -73,7 +74,7 @@ export function StationStatusPanel({ collapsed, canManage }: { collapsed: boolea
             ) : (
               <ul className="divide-y">
                 {devices.map((d) => {
-                  const state = BADGE[connection(d)]
+                  const state = connectionBadge(d)
                   return (
                     <li key={d.id} className="flex items-center gap-3 py-3">
                       <Cpu className="text-muted-foreground size-4 shrink-0" aria-hidden />
@@ -81,7 +82,7 @@ export function StationStatusPanel({ collapsed, canManage }: { collapsed: boolea
                         <div className="truncate text-sm font-medium">{d.name}</div>
                         <div className="text-muted-foreground truncate text-xs">
                           {d.code} ·{' '}
-                          {d.last_seen_at ? `último envío ${relativeTime(d.last_seen_at)}` : 'nunca se comunicó'}
+                          {d.last_seen_at ? `última conexión ${relativeTime(d.last_seen_at)}` : 'nunca se comunicó'}
                         </div>
                       </div>
                       <Badge variant={state.variant}>{state.label}</Badge>

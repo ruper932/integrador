@@ -35,7 +35,7 @@ export function MeasurementsPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Principal"
+        eyebrow="Monitoreo"
         title="Histórico de lecturas"
         description="Lecturas recibidas desde las estaciones, con su estado de calidad."
       />

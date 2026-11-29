@@ -22,7 +22,7 @@ const temperatura: SensorType = {
 const live: LiveData = {
   generated_at: iso(0),
   window_minutes: 15,
-  device: { id: 4, code: 'esp32-04', name: 'Estación norte', status: 'activo', last_seen_at: iso(3), sample_interval_s: 30, is_stale: false },
+  device: { id: 4, code: 'esp32-04', name: 'Estación norte', status: 'activo', last_seen_at: iso(3), sample_interval_s: 30, is_stale: false, connection: 'al_dia', reconnect_attempt: null },
   variables: [
     {
       sensor_type: temperatura,
@@ -78,3 +78,36 @@ test('el administrador cambia la estación a tiempo real', async () => {
   await vi.waitFor(() => expect(put).toHaveBeenCalledWith('/devices/4', { sample_interval_s: 5 }))
   expect(await screen.findByText('Intervalo guardado')).toBeInTheDocument()
 })
+
+test('una estación sin conexión muestra su última conexión, no «En vivo»', async () => {
+  const lost = { ...live, device: { ...live.device, last_seen_at: iso(600), is_stale: true, connection: 'desactualizado' as const } }
+  vi.spyOn(api, 'get').mockImplementation(async (url: string) => {
+    if (url === '/auth/me') return { data: { permissions: [] } }
+    if (url === '/dashboard/summary') return { data: { devices: [{ ...lost.device, minutes_since_last_seen: 10 }] } }
+    return { data: lost }
+  })
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <LiveMonitoringPage />
+    </QueryClientProvider>,
+  )
+  expect(await screen.findByText('Sin conexión')).toBeInTheDocument()
+  expect(screen.getByText(/Última conexión hace/)).toBeInTheDocument()
+  expect(screen.queryByText('En vivo')).not.toBeInTheDocument()
+})
+
+test('una estación atrasada muestra el intento de reconexión', async () => {
+  const late = { ...live, device: { ...live.device, connection: 'reconectando' as const, reconnect_attempt: 2 } }
+  vi.spyOn(api, 'get').mockImplementation(async (url: string) => {
+    if (url === '/auth/me') return { data: { permissions: [] } }
+    if (url === '/dashboard/summary') return { data: { devices: [{ ...late.device, minutes_since_last_seen: 0 }] } }
+    return { data: late }
+  })
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <LiveMonitoringPage />
+    </QueryClientProvider>,
+  )
+  expect(await screen.findByText('Reconectando (2/3)')).toBeInTheDocument()
+})
+

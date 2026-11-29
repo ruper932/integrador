@@ -102,7 +102,7 @@ export function ProfilePage() {
         </Notice>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
+      <div className="grid items-start gap-6 lg:grid-cols-[1fr_22rem]">
         <Card>
           <CardHeader>
             <div className="flex flex-wrap items-start justify-between gap-2">

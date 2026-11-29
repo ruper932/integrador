@@ -7,6 +7,8 @@ import { Link } from 'react-router'
 import { z } from 'zod'
 
 import { ErrorAlert, Field, Loading, NativeSelect, PageHeader, StatCard, StatusBadge } from '@/components/common'
+import { Badge } from '@/components/ui/badge'
+import { connectionBadge } from '@/features/devices/api'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -20,7 +22,7 @@ import { formatCalendarDate, formatDate, formatNumber, relativeTime } from '@/li
 import { cn } from '@/lib/utils'
 import { todayIso } from '@/lib/people'
 import { name, numberOrNull, optionalNumber, pastOrToday } from '@/lib/validation'
-import type { RelocationStatus } from '@/types/api'
+import type { RelocationStatus, StationLink } from '@/types/api'
 
 interface Overview {
   id: number
@@ -33,7 +35,7 @@ interface Overview {
   installed_on: string | null
   location: { id: number; name: string; latitude: string | null; longitude: string | null; altitude_m: string | null } | null
   status: 'operativo' | 'sin_datos_recientes' | 'mantenimiento' | 'sin_estacion' | 'inactivo'
-  stations: { id: number; code: string; name: string; status: string; last_seen_at: string | null; is_stale: boolean }[]
+  stations: ({ id: number; code: string; name: string; is_stale: boolean } & StationLink)[]
   tanks: { code: string; name: string; capacity_liters: string | null; level_cm: number | null; level_at: string | null; fill_share: number | null }[]
   volume_last_7_days: number
   liters_per_m2_day: number | null
@@ -271,8 +273,15 @@ function FogCollectorCard({
                     <span>
                       {s.name} <span className="text-muted-foreground">({s.code})</span>
                     </span>
-                    <span className={cn('text-xs', s.is_stale ? 'text-warning' : 'text-muted-foreground')}>
-                      {s.status !== 'activo' ? s.status : relativeTime(s.last_seen_at)}
+                    <span className="flex items-center gap-2 text-xs">
+                      {s.status === 'activo' ? (
+                        <>
+                          <Badge variant={connectionBadge(s).variant}>{connectionBadge(s).label}</Badge>
+                          <span className="text-muted-foreground">{s.last_seen_at ? relativeTime(s.last_seen_at) : ''}</span>
+                        </>
+                      ) : (
+                        <span className="text-muted-foreground">{s.status}</span>
+                      )}
                     </span>
                   </li>
                 ))}
@@ -462,48 +471,47 @@ export function FogCollectorsPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Operaciones"
+        eyebrow="Infraestructura IoT"
         title="Atrapanieblas"
         description="Ubicación, estado según sus estaciones IoT, captación, tanque y mantenimiento de cada atrapanieblas."
       />
+      {/* Panorama primero (como en Incidencias y Reubicaciones); después, filtros, reporte y detalle. */}
+      {!overview.isLoading && !overview.error && (
+        <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <StatCard label="Atrapanieblas activos" value={active.length} icon={CloudFog} foot={`${items.length} registrados`} />
+          <StatCard
+            label="Operativos"
+            value={active.filter((f) => f.status === 'operativo').length}
+            icon={Gauge}
+            tone={active.some((f) => f.status !== 'operativo') ? 'warning' : undefined}
+            foot={`${active.filter((f) => f.status !== 'operativo').length} requieren atención`}
+          />
+          <StatCard
+            label="Área de malla"
+            value={formatNumber(
+              active.reduce((s, f) => s + Number(f.mesh_area_m2 ?? 0), 0),
+              1,
+            )}
+            unit="m²"
+            icon={Compass}
+          />
+          <StatCard
+            label="Captación, últimos 7 días"
+            value={formatNumber(
+              active.reduce((s, f) => s + f.volume_last_7_days, 0),
+              1,
+            )}
+            unit="L"
+            icon={Droplets}
+          />
+        </div>
+      )}
       <FilterToolbar kinds={['dispositivos', 'volumen']} keys={['fog_collector_id']} values={filters} onChange={setFilters} />
       <ErrorAlert error={overview.error} />
       {overview.isLoading ? (
         <Loading />
       ) : (
         <div className="grid gap-5">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <StatCard color="lavender" label="Atrapanieblas activos" value={active.length} icon={CloudFog} foot={`${items.length} registrados`} />
-            <StatCard
-              color="mint"
-              label="Operativos"
-              value={active.filter((f) => f.status === 'operativo').length}
-              icon={Gauge}
-              tone={active.some((f) => f.status !== 'operativo') ? 'warning' : undefined}
-              foot={`${active.filter((f) => f.status !== 'operativo').length} requieren atención`}
-            />
-            <StatCard
-              color="peach"
-              label="Área de malla"
-              value={formatNumber(
-                active.reduce((s, f) => s + Number(f.mesh_area_m2 ?? 0), 0),
-                1,
-              )}
-              unit="m²"
-              icon={Compass}
-            />
-            <StatCard
-              color="blue"
-              label="Captación, últimos 7 días"
-              value={formatNumber(
-                active.reduce((s, f) => s + f.volume_last_7_days, 0),
-                1,
-              )}
-              unit="L"
-              icon={Droplets}
-            />
-          </div>
-
           <Card>
             <CardContent className="grid gap-2">
               <div className="flex flex-wrap items-baseline justify-between gap-2">

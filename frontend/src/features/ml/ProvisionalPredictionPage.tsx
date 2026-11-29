@@ -7,6 +7,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table'
 import { api } from '@/lib/api'
 import { formatCalendarDate, formatNumber, relativeTime } from '@/lib/format'
+import { PredictionHistory } from '@/features/ml/PredictionHistory'
 import type { ProvisionalPrediction, ProvisionalStation } from '@/types/api'
 
 // Nombres legibles de las variables del modelo (backend/app/business/ml/features.py).
@@ -33,6 +34,8 @@ const litres = (value: number | null) => (value === null ? '—' : `${formatNumb
 
 function StationCard({ station }: { station: ProvisionalStation }) {
   const generated = station.estado === 'generada'
+  const filled = new Set(station.completadas)
+  const missingNotFilled = station.faltantes.filter((f) => !filled.has(f))
   return (
     <Card>
       <CardContent className="grid gap-4">
@@ -45,8 +48,8 @@ function StationCard({ station }: { station: ProvisionalStation }) {
               {station.mesh_area_m2 !== null && ` · malla de ${formatNumber(station.mesh_area_m2, 0)} m²`}
             </div>
           </div>
-          <Badge variant="success">
-            <Cpu aria-hidden /> Conectada · {relativeTime(station.last_seen_at)}
+          <Badge variant="secondary">
+            <Cpu aria-hidden /> Último envío {relativeTime(station.last_seen_at)}
           </Badge>
         </div>
 
@@ -69,10 +72,18 @@ function StationCard({ station }: { station: ProvisionalStation }) {
           </div>
         </div>
 
-        {station.faltantes.length > 0 && (
+        {station.completadas.length > 0 && (
+          <Notice tone="info" title="Completada con el dataset de Titicachi">
+            La estación no midió {station.completadas.length} de las variables del modelo; se tomaron de la climatología
+            de Titicachi (NASA POWER, media del mismo día del año 2015–2025):{' '}
+            {station.completadas.map((f) => VARIABLE_LABELS[f] ?? f).join(', ')}. La estimación orienta, pero no refleja
+            las condiciones medidas de hoy.
+          </Notice>
+        )}
+        {missingNotFilled.length > 0 && (
           <p className="text-muted-foreground text-sm">
             {generated ? 'Estimado sin: ' : 'Faltan datos de: '}
-            {station.faltantes.map((f) => VARIABLE_LABELS[f] ?? f).join(', ')}.
+            {missingNotFilled.map((f) => VARIABLE_LABELS[f] ?? f).join(', ')}.
           </p>
         )}
 
@@ -82,7 +93,10 @@ function StationCard({ station }: { station: ProvisionalStation }) {
             <TableBody>
               {Object.entries(station.variables).map(([key, value]) => (
                 <TableRow key={key}>
-                  <TableCell>{VARIABLE_LABELS[key] ?? key}</TableCell>
+                  <TableCell>
+                    {VARIABLE_LABELS[key] ?? key}
+                    {filled.has(key) && <span className="text-muted-foreground text-xs"> · NASA POWER</span>}
+                  </TableCell>
                   <TableCell className="text-right tabular-nums">{value === null ? 'sin dato' : formatNumber(value, 2)}</TableCell>
                 </TableRow>
               ))}
@@ -107,12 +121,12 @@ export function ProvisionalPredictionPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Principal"
+        eyebrow="Análisis y predicción"
         title="Estimación de volumen"
         description={
           data
-            ? `Volumen estimado para hoy (${formatCalendarDate(data.fecha_predicha)}) con los datos de las estaciones conectadas hasta el cierre de ayer.`
-            : 'Volumen estimado para hoy con los datos de las estaciones conectadas.'
+            ? `Volumen estimado para hoy (${formatCalendarDate(data.fecha_predicha)}) con los datos de cada estación hasta el cierre de ayer; lo que no midió se completa con el clima histórico de Titicachi.`
+            : 'Volumen estimado para hoy con los datos de las estaciones.'
         }
         actions={
           <Badge variant="warning">
@@ -125,9 +139,10 @@ export function ProvisionalPredictionPage() {
       {data && (
         <div className="grid gap-5">
           <Notice tone="warning" title="Módulo provisional">
-            El modelo {data.version_modelo ?? ''} se entrenó con datos simulados: muestra el flujo funcionando con
-            lecturas reales, pero sus cifras no están validadas. No lo use para planificar el riego hasta contar con el
-            modelo entrenado con datos del C.E.A.
+            El modelo {data.version_modelo ?? ''} se entrenó con el clima real de Titicachi (NASA POWER, 2015–2022) y
+            un volumen estimado con la fórmula física de captación de niebla, porque todavía no hay mediciones de
+            volumen. Sus cifras orientan, pero no reemplazan las mediciones: se reentrenará con el volumen que registre
+            la estación del C.E.A.
           </Notice>
           {!data.modelo_disponible && <Notice tone="danger" title="Modelo no disponible">{data.motivo}</Notice>}
 
@@ -138,7 +153,7 @@ export function ProvisionalPredictionPage() {
                   <EmptyState
                     icon={CloudOff}
                     title="Sin datos disponibles"
-                    description="No hay estaciones meteorológicas conectadas en este momento. La estimación aparece cuando alguna envía datos."
+                    description="No hay estaciones activas. La estimación aparece cuando se registra y activa una estación."
                   />
                 </CardContent>
               </Card>
@@ -152,13 +167,16 @@ export function ProvisionalPredictionPage() {
 
           {model && reference && (
             <p className="text-muted-foreground text-xs">
-              En la simulación el modelo se equivocó en promedio {formatNumber(model.mae_litros, 1)} L/día; la
-              referencia simple (media de 7 días), {formatNumber(reference.mae_litros, 1)} L/día. Por eso se muestran
-              juntas.
+              En la prueba con 2023–2025 (días nunca vistos al entrenar, malla de 40 m²) el modelo se equivocó en
+              promedio {formatNumber(model.mae_litros, 1)} L/día; la referencia simple (media de 7 días),{' '}
+              {formatNumber(reference.mae_litros, 1)} L/día.
             </p>
           )}
         </div>
       )}
+      <div className="mt-5">
+        <PredictionHistory />
+      </div>
     </>
   )
 }

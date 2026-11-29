@@ -6,7 +6,7 @@ import { CardHead, EmptyState, ErrorAlert, Loading, NativeSelect, Notice, PageHe
 import { Card, CardContent } from '@/components/ui/card'
 import { useHasPermission } from '@/features/auth/useAuth'
 import { SERIES_COLOR } from '@/features/dashboard/SeriesChart'
-import { refreshStations } from '@/features/devices/api'
+import { connection, connectionBadge, refreshStations } from '@/features/devices/api'
 import { api } from '@/lib/api'
 import { formatDateTime, formatNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -28,7 +28,6 @@ import {
 
 const UNIT: Record<string, string> = { C: '°C', deg: '°' }
 const unitOf = (v: LiveVariable) => UNIT[v.sensor_type.unit] ?? v.sensor_type.unit
-const colorOf = (v: LiveVariable) => SERIES_COLOR[v.sensor_type.code] ?? 'var(--chart-1)'
 // Orden del panel: primero las variables meteorológicas principales; el resto, después.
 const ORDER = ['temperatura', 'humedad_relativa', 'presion_atmosferica', 'velocidad_viento', 'niebla']
 const rank = (v: LiveVariable) => {
@@ -124,7 +123,7 @@ function GaugeTile({ variable, now, intervalS }: { variable: LiveVariable; now: 
             value={variable.latest_value}
             unit={unit}
             label={variable.sensor_type.name}
-            color={colorOf(variable)}
+            color={SERIES_COLOR}
             range={range}
             windowMin={variable.minimum}
             windowMax={variable.maximum}
@@ -164,15 +163,15 @@ function ChartCard({ variable, data, intervalS }: { variable: LiveVariable; data
       />
       <CardContent>
         {variable.points.length === 0 ? (
-          <EmptyState
-            icon={WifiOff}
-            title="Sin lecturas válidas en la ventana"
-            description="Cuando la estación envíe esta variable, aparecerá aquí."
-          />
+          // Línea breve: con la estación sin datos, ocho estados vacíos grandes recargaban la pantalla.
+          <p className="text-muted-foreground flex items-center gap-2 text-sm">
+            <WifiOff className="size-4 shrink-0" aria-hidden />
+            Sin lecturas válidas en esta ventana; aparecerán cuando la estación envíe esta variable.
+          </p>
         ) : (
           <LiveChart
             data={withGaps(variable.points, intervalS)}
-            color={colorOf(variable)}
+            color={SERIES_COLOR}
             unit={unit}
             name={variable.sensor_type.name}
             from={from}
@@ -218,7 +217,11 @@ export function LiveMonitoringPage() {
 
   const data = live.data
   const intervalS = data?.device.sample_interval_s ?? 60
-  const state = data ? freshness(data.device.last_seen_at, intervalS, data.device.is_stale, now) : null
+  // El estado lo decide el servidor (intervalo + 3 intentos de reconexión de 15 s), igual que en el resto.
+  const link = data ? connection(data.device) : null
+  const state: Freshness | null =
+    link === null ? null : link === 'en_linea' ? 'en_vivo' : link === 'reconectando' ? 'retrasada' : 'sin_conexion'
+  const stateLabel = !data ? '' : link === 'en_linea' ? STATE.en_vivo.label : connectionBadge(data.device).label
   const canConfigure = can('infraestructura.gestionar')
   const instant = (data?.variables.filter((v) => v.points.length > 0 || v.latest_value !== null) ?? []).sort(
     (a, b) => rank(a) - rank(b),
@@ -227,7 +230,7 @@ export function LiveMonitoringPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Principal"
+        eyebrow="Monitoreo"
         title="Monitoreo en vivo"
         description="Variables meteorológicas de la estación, actualizadas al ritmo del muestreo."
         actions={
@@ -266,10 +269,14 @@ export function LiveMonitoringPage() {
                   <div>
                     <div className={cn('flex items-center gap-2 font-semibold', STATE[state].text)}>
                       <span className={cn('size-2.5 rounded-full', STATE[state].dot)} aria-hidden />
-                      {STATE[state].label}
+                      {stateLabel}
                     </div>
                     <div className="text-muted-foreground text-xs">
-                      Último envío {ageText(data!.device.last_seen_at, now)} · se actualiza cada {intervalS} s
+                      {state === 'sin_conexion'
+                        ? data!.device.last_seen_at
+                          ? `Última conexión ${ageText(data!.device.last_seen_at, now)} (${formatDateTime(data!.device.last_seen_at)})`
+                          : 'Nunca se conectó'
+                        : `Último envío ${ageText(data!.device.last_seen_at, now)} · se actualiza cada ${intervalS} s`}
                     </div>
                   </div>
                 ) : (

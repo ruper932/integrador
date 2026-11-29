@@ -168,7 +168,7 @@ export function DailyCaptureChart({
 // --- Histograma: cuántos días cayeron en cada rango de captación ---------------------------
 
 
-export function Histogram({ values, color = 'var(--chart-4)' }: { values: number[]; color?: string }) {
+export function Histogram({ values, color = SERIES }: { values: number[]; color?: string }) {
   const data = histogram(values).map((b) => ({ ...b, x: `${formatNumber(b.from, 0)}–${formatNumber(b.to, 0)}` }))
   return (
     <div className="h-64 w-full" role="img" aria-label="Distribución de la captación diaria">

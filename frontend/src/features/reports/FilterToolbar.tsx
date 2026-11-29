@@ -178,7 +178,7 @@ function ExportRow({
   const extras = report.filters.filter((f) => !listKeys.includes(f.key));
   return (
     <section aria-label="Exportar reporte" className="grid gap-3 border-t pt-4">
-      <div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {reports.length > 1 && (
           <Field label="Reporte" htmlFor="x-kind">
             <NativeSelect
@@ -206,11 +206,11 @@ function ExportRow({
         <ExportControls report={report} values={values} />
       </div>
       <p className="text-muted-foreground text-xs">
-        {report.description} El reporte usa los filtros de arriba que le
-        corresponden
+        {/* Qué incluye cada formato ya lo dice «Resumen y gráficos», justo debajo. */}
+        {report.description} Usa los filtros de arriba
         {report.filters.some((f) => f.key === "date_range") &&
           "; sin fechas, los últimos 30 días"}
-        . Excel y PDF incluyen el resumen y los gráficos; CSV, solo los datos.
+        .
       </p>
     </section>
   );

@@ -1,7 +1,7 @@
 import { type QueryClient, useQuery } from '@tanstack/react-query'
 
 import { api } from '@/lib/api'
-import type { DashboardSummary, Device, DeviceStatusItem, FogCollector, Location, Sensor, SensorType, Tank } from '@/types/api'
+import type { DashboardSummary, Device, FogCollector, Location, Sensor, SensorType, StationLink, Tank } from '@/types/api'
 
 // La última comunicación se refresca con la misma frecuencia que el resumen de estaciones.
 const CONNECTION_REFRESH_MS = 30_000
@@ -42,17 +42,30 @@ export function useLocations() {
   return useQuery({ queryKey: ['locations'], queryFn: async () => (await api.get<Location[]>('/locations')).data })
 }
 
-export type Connection = 'en_linea' | 'sin_conexion' | 'mantenimiento'
+export type Connection = 'en_linea' | 'reconectando' | 'sin_conexion' | 'mantenimiento'
 
-export function connection(device: DeviceStatusItem): Connection {
-  if (device.status === 'mantenimiento') return 'mantenimiento'
-  return device.is_stale ? 'sin_conexion' : 'en_linea'
+/** Conexión de una estación para mostrarla (el servidor aplica la regla; aquí solo se presenta). */
+export function connection(station: StationLink): Connection {
+  if (station.status === 'mantenimiento') return 'mantenimiento'
+  if (station.connection === 'al_dia') return 'en_linea'
+  if (station.connection === 'reconectando') return 'reconectando'
+  return 'sin_conexion'
 }
 
-export const BADGE: Record<Connection, { label: string; variant: 'success' | 'danger' | 'secondary' }> = {
-  en_linea: { label: 'En línea', variant: 'success' },
-  sin_conexion: { label: 'Sin conexión', variant: 'danger' },
-  mantenimiento: { label: 'En mantenimiento', variant: 'secondary' },
+export const RECONNECT_ATTEMPTS = 3
+
+/** Etiqueta y color de la conexión: «Reconectando (2/3)», «Sin conexión», etc. */
+export function connectionBadge(station: StationLink): { label: string; variant: 'success' | 'warning' | 'danger' | 'secondary' } {
+  switch (connection(station)) {
+    case 'en_linea':
+      return { label: 'En línea', variant: 'success' }
+    case 'reconectando':
+      return { label: `Reconectando (${station.reconnect_attempt ?? 1}/${RECONNECT_ATTEMPTS})`, variant: 'warning' }
+    case 'mantenimiento':
+      return { label: 'En mantenimiento', variant: 'secondary' }
+    default:
+      return { label: station.connection === 'sin_comunicacion' ? 'Nunca se conectó' : 'Sin conexión', variant: 'danger' }
+  }
 }
 
 /** Resumen general con la conexión de cada estación; misma clave que el dashboard, así no se pide dos veces. */

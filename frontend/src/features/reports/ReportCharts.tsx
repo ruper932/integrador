@@ -88,6 +88,13 @@ function Plot({ chart }: { chart: ReportChart }) {
     />
   );
   const valueTick = (v: number) => formatNumber(v, 1);
+  // Conteos (estaciones, reportes, repuestos…): el eje no muestra fracciones como «2,3».
+  const counts = chart.series.every((s) =>
+    s.values.every((v) => v === null || Number.isInteger(v)),
+  );
+  // Con conteos chicos (máximo 2 o 3), una marca por unidad: sin esto el eje llegaba a 4 y las barras a la mitad.
+  const max = Math.max(0, ...chart.series.flatMap((s) => s.values.map((v) => v ?? 0)));
+  const tickCount = counts ? Math.min(5, Math.max(2, max + 1)) : undefined;
   if (chart.kind === "line") {
     return (
       <ResponsiveContainer>
@@ -113,6 +120,8 @@ function Plot({ chart }: { chart: ReportChart }) {
             axisLine={false}
             width={52}
             tickFormatter={valueTick}
+            allowDecimals={!counts}
+            tickCount={tickCount}
           />
           {tooltip}
           {legend}
@@ -155,6 +164,8 @@ function Plot({ chart }: { chart: ReportChart }) {
               tickLine={false}
               axisLine={false}
               tickFormatter={valueTick}
+              allowDecimals={!counts}
+            tickCount={tickCount}
             />
             <YAxis
               type="category"
@@ -180,6 +191,8 @@ function Plot({ chart }: { chart: ReportChart }) {
               axisLine={false}
               width={52}
               tickFormatter={valueTick}
+              allowDecimals={!counts}
+            tickCount={tickCount}
             />
           </>
         )}
@@ -348,7 +361,7 @@ export function ReportCharts({
                     {data.summary.map((item) => (
                       <div
                         key={item.label}
-                        className="bg-muted/50 rounded-lg border px-3 py-2"
+                        className="bg-muted/60 rounded-lg px-3 py-2"
                       >
                         <dt className="text-muted-foreground text-xs">
                           {item.label}

@@ -88,10 +88,10 @@ export function Gauge({
         <text x={CX} y={CY + 4} textAnchor="middle" className="fill-muted-foreground" fontSize={12}>
           {unit}
         </text>
-        <text x={CX - R} y={CY + 16} textAnchor="middle" className="fill-muted-foreground" fontSize={10}>
+        <text x={CX - R} y={CY + 16} textAnchor="middle" className="fill-muted-foreground" fontSize={12}>
           {formatNumber(range.min, 0)}
         </text>
-        <text x={CX + R} y={CY + 16} textAnchor="middle" className="fill-muted-foreground" fontSize={10}>
+        <text x={CX + R} y={CY + 16} textAnchor="middle" className="fill-muted-foreground" fontSize={12}>
           {formatNumber(range.max, 0)}
         </text>
       </svg>
