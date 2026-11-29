@@ -104,3 +104,21 @@ def test_auto_report_follows_normal_flow_and_waits_before_reopening(db, station,
     travel(utcnow() + timedelta(hours=hours + 1))
     assert len(AutoIncidentService(db).run()) == 1
     assert len(auto_reports(db)) == 2
+
+
+def test_lost_connection_alarms_after_three_attempts_with_station_details(db, client, station):  # noqa: F811
+    client.post(BATCH, json=batch(reading("temp", 12.5, "C")), headers=headers(station))
+    device = db.get(Device, station["device"]["id"])
+    device.sample_interval_s = 30
+    device.last_seen_at = utcnow() - timedelta(seconds=70)  # 2.º intento de reconexión: aún no alarma
+    db.flush()
+    assert AutoIncidentService(db).run_offline() == []
+
+    device.last_seen_at = utcnow() - timedelta(seconds=90)  # pasaron los 3 intentos
+    db.flush()
+    created = AutoIncidentService(db).run_offline()
+    assert [(r.auto_cause, r.priority) for r in created] == [("sin_comunicacion", "alta")]
+    details = created[0].description
+    for expected in ("Última conexión:", "cada 30 s", "3 intentos de reconexión de 15 s", "temp", "12.5 C"):
+        assert expected in details
+    assert AutoIncidentService(db).run_offline() == []  # no se duplica mientras siga abierta

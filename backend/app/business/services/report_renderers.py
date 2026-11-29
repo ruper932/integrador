@@ -120,13 +120,26 @@ def _header_lines(report: Report) -> list[str]:
 
 # --- CSV ----------------------------------------------------------------------------------------
 
+# Un texto que empieza con estos caracteres se interpreta como fórmula al abrir el CSV en Excel o
+# LibreOffice (inyección de fórmulas). Los textos vienen de usuarios (descripciones, nombres, motivos).
+_FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _csv_cell(value: Any) -> str:
+    if value is None:
+        return ""  # los valores no medidos quedan vacíos (no como 0)
+    text = _text(value)
+    # Solo los textos: un número negativo (-1.5) es un dato, no una fórmula.
+    if isinstance(value, str) and text.startswith(_FORMULA_START):
+        return "'" + text
+    return text
+
 
 def render_csv(report: Report) -> RenderedFile:
     buffer = io.StringIO()
     writer = csv.writer(buffer)
     writer.writerow(report.columns)
-    # Los valores no medidos quedan vacíos (no como 0).
-    writer.writerows([["" if v is None else _text(v) for v in row] for row in report.rows])
+    writer.writerows([[_csv_cell(v) for v in row] for row in report.rows])
     return RenderedFile(
         content=("﻿" + buffer.getvalue()).encode("utf-8"),
         media_type="text/csv; charset=utf-8",
@@ -240,6 +253,16 @@ def _write_detail_sheet(ws: Worksheet, report: Report) -> None:
     ws.auto_filter.ref = f"A{header_row}:{get_column_letter(len(report.columns))}{ws.max_row}"
 
 
+def _no_formulas(wb: Workbook) -> None:
+    """El reporte nunca escribe fórmulas: openpyxl trata como fórmula todo texto que empieza con «=», así que
+    un texto escrito por un usuario (p. ej. «=HYPERLINK(...)») se guarda siempre como texto."""
+    for ws in wb.worksheets:
+        for row in ws.iter_rows():
+            for cell in row:
+                if cell.data_type == "f":
+                    cell.data_type = "s"
+
+
 def render_xlsx(report: Report) -> RenderedFile:
     wb = Workbook()
     detail = wb.active
@@ -254,6 +277,7 @@ def render_xlsx(report: Report) -> RenderedFile:
         ws.page_setup.orientation = "landscape"
         ws.page_setup.fitToWidth = 1
         ws.page_setup.fitToHeight = 0
+    _no_formulas(wb)
     buffer = io.BytesIO()
     wb.save(buffer)
     return RenderedFile(

@@ -12,6 +12,8 @@ from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.business.ml.prediction_service import PredictionHistoryService
+from app.business.rules.connection import RECONNECT_INTERVAL_SECONDS
 from app.business.services.auto_incident_service import AutoIncidentService
 from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
@@ -20,12 +22,14 @@ from app.presentation.api import (
     admin,
     analysis,
     auth,
+    backups,
     catalogs,
     firmware,
     health,
     incidents,
     infrastructure,
     inventory,
+    live,
     measurements,
     ml,
     relocations,
@@ -39,11 +43,46 @@ SWAGGER_DIR = Path(__file__).parent / "presentation" / "static" / "swagger"
 SWAGGER_URL = f"{API_PREFIX}/docs-static"
 
 logger = logging.getLogger(__name__)
+PREDICTION_INTERVAL_SECONDS = 30 * 60
 
 
 def run_auto_incidents() -> int:
     with SessionLocal() as session:
         return len(AutoIncidentService(session).run())
+
+
+def run_offline_incidents() -> int:
+    with SessionLocal() as session:
+        return len(AutoIncidentService(session).run_offline())
+
+
+def record_today_predictions() -> int:
+    with SessionLocal() as session:
+        return len(PredictionHistoryService(session).record(None, origin="automatica"))
+
+
+async def _prediction_loop() -> None:
+    """Registra la predicción del día de cada estación activa (no la duplica si ya existe; si los dos procesos
+    de la API llegan a la vez, el bloqueo de PostgreSQL hace que el segundo encuentre las ya guardadas)."""
+    while True:
+        try:
+            await asyncio.to_thread(record_today_predictions)
+        except Exception:
+            logger.exception("Falló el registro automático de predicciones")
+        await asyncio.sleep(PREDICTION_INTERVAL_SECONDS)
+
+
+async def _offline_loop() -> None:
+    """Cada 15 s (el ritmo de los intentos de reconexión): abre la incidencia de alta prioridad en cuanto
+    una estación queda sin conexión tras sus 3 intentos."""
+    while True:
+        await asyncio.sleep(RECONNECT_INTERVAL_SECONDS)
+        try:
+            created = await asyncio.to_thread(run_offline_incidents)
+            if created:
+                logger.info("Estaciones sin conexión reportadas: %s", created)
+        except Exception:
+            logger.exception("Falló la revisión de estaciones sin conexión")
 
 
 async def _auto_incident_loop(settings: Settings) -> None:
@@ -63,11 +102,13 @@ async def _auto_incident_loop(settings: Settings) -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
-    task = None
+    tasks = []
     if settings.auto_incidents_enabled and settings.environment != "test":
-        task = asyncio.create_task(_auto_incident_loop(settings))
+        tasks = [asyncio.create_task(_auto_incident_loop(settings)), asyncio.create_task(_offline_loop())]
+    if settings.environment != "test":
+        tasks.append(asyncio.create_task(_prediction_loop()))
     yield
-    if task:
+    for task in tasks:
         task.cancel()
         with suppress(asyncio.CancelledError):
             await task
@@ -113,6 +154,7 @@ def create_app() -> FastAPI:
         health,
         auth,
         admin,
+        backups,
         users,
         catalogs,
         infrastructure,
@@ -124,6 +166,7 @@ def create_app() -> FastAPI:
         analysis,
         firmware,
         ml,
+        live,
     ):
         api.include_router(module.router)
     app.include_router(api)

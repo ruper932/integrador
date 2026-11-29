@@ -64,6 +64,7 @@ MODULE_MAINTENANCE = "Mantenimiento"
 MODULE_INCIDENTS = "Reportes de incidencia"
 MODULE_ADMIN = "Usuarios y auditoría"
 MODULE_ANALYSIS = "Análisis estadístico"
+MODULE_PREDICTIONS = "Estimación de volumen"
 
 REPORTS: tuple[ReportDefinition, ...] = (
     ReportDefinition(
@@ -99,6 +100,14 @@ REPORTS: tuple[ReportDefinition, ...] = (
         "Cada lectura recibida, con su fecha de medición, recepción y calidad.",
         (Permission.MEASUREMENTS_READ,),
         ("date_range", "sensor_type", "device_id", "fog_collector_id", "quality"),
+    ),
+    ReportDefinition(
+        "predicciones",
+        MODULE_PREDICTIONS,
+        "Predicciones y volumen real",
+        "Volumen estimado por el modelo para cada día y estación, comparado con el volumen real registrado.",
+        (Permission.PREDICTIONS_READ,),
+        ("date_range", "device_id"),
     ),
     ReportDefinition(
         "dispositivos",

@@ -29,6 +29,10 @@ class UsedPart:
     quantity: Decimal
 
 
+# Un registro directo es de un trabajo reciente: una fecha de hace años suele ser un error de tipeo (p. ej. 1990).
+MAX_PAST_DAYS = 365
+
+
 class MaintenanceService:
     def __init__(self, session: Session) -> None:
         self.session = session
@@ -131,6 +135,11 @@ class MaintenanceService:
         self.validate_target(device_id, sensor_id)
         if performed_at > utcnow() + timedelta(minutes=5):
             raise BusinessRuleError("La fecha del mantenimiento no puede estar en el futuro.", code="fecha_futura")
+        if performed_at < utcnow() - timedelta(days=MAX_PAST_DAYS):
+            raise BusinessRuleError(
+                f"La fecha del mantenimiento tiene más de {MAX_PAST_DAYS} días: revise el año ingresado.",
+                code="fecha_muy_antigua",
+            )
         self.validate_work(maintenance_type, parts)
 
         record = self.records.add(

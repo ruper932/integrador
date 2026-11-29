@@ -1,7 +1,10 @@
 """Incidencias automáticas: el sistema abre reportes de incidencia por sí mismo.
 
 Causas detectadas:
-- `sin_comunicacion`: una estación activa no envía datos desde hace `auto_incident_offline_hours`.
+- `sin_comunicacion`: una estación activa quedó sin conexión: no se comunicó en su intervalo de envío ni en
+  los 3 intentos de reconexión de 15 s (regla única de `rules/connection.py`). Se revisa cada 15 s y el
+  reporte (prioridad alta, con alarma) lleva todos los datos de la estación. Una estación que nunca se
+  comunicó se reporta recién pasadas `auto_incident_offline_hours` desde su registro (recién instalada).
 - `lecturas_anomalas`: un sensor activo acumula `auto_incident_anomaly_threshold` lecturas rechazadas
   (fuera de rango, unidad inválida o inválidas) en las últimas `auto_incident_anomaly_window_hours`.
 
@@ -14,8 +17,10 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
 
+from app.business.rules.connection import RECONNECT_ATTEMPTS, RECONNECT_INTERVAL_SECONDS, connection_state
 from app.business.services.audit_service import AuditService
 from app.business.services.context import RequestContext
+from app.business.services.device_service import DeviceService
 from app.business.services.notification_service import NotificationService
 from app.core.clock import utcnow
 from app.core.config import get_settings
@@ -23,7 +28,7 @@ from app.core.permissions import Permission
 from app.data.models.incidents import IncidentReport
 from app.data.models.iot import Device
 from app.data.repositories.incidents import IncidentReportRepository
-from app.data.repositories.iot import DeviceRepository, SensorReadingRepository
+from app.data.repositories.iot import DeviceRepository, SensorReadingRepository, SensorRepository
 from app.data.repositories.security import UserRepository
 
 SYSTEM = RequestContext(user=None)
@@ -49,29 +54,73 @@ class AutoIncidentService:
         self.session.commit()
         return created
 
+    def run_offline(self) -> list[IncidentReport]:
+        """Solo estaciones sin conexión (revisión rápida, cada 15 s)."""
+        self.reports.lock_auto_detection()
+        created = self._offline(utcnow())
+        self.session.commit()
+        return created
+
     def _offline(self, now: datetime) -> list[IncidentReport]:
         window = timedelta(hours=self.settings.auto_incident_offline_hours)
         created = []
-        for device in self.devices.list_silent_since(now - window):
+        for device in self.devices.list(limit=10_000, status="activo"):
+            if device.last_seen_at is None:
+                if device.created_at > now - window:
+                    continue  # recién registrada: todavía se está instalando
+            elif connection_state(device.last_seen_at, device.sample_interval_s, now) != "desactualizado":
+                continue
+            # No se repite si hay un reporte abierto, o uno finalizado después de su última comunicación y
+            # hace menos de la ventana: si volvió y se cayó de nuevo, o sigue caída tras la ventana, se reabre.
+            handled_since = max(filter(None, (device.last_seen_at, now - window)))
             if self.reports.has_pending_auto(
-                device_id=device.id, cause="sin_comunicacion", sensor_id=None, finished_since=now - window
+                device_id=device.id, cause="sin_comunicacion", sensor_id=None, finished_since=handled_since
             ):
                 continue
-            last = f"desde el {self._local(device.last_seen_at)}" if device.last_seen_at else "desde su registro"
             created.append(
                 self._open(
                     device,
                     cause="sin_comunicacion",
                     sensor_id=None,
                     priority="alta",
-                    title=f"Estación {device.code} sin comunicación",
-                    description=(
-                        f"La estación «{device.name}» ({device.code}) no envía datos {last}. "
-                        "Revise la alimentación, la conexión Wi-Fi y el estado del ESP32."
-                    ),
+                    title=f"Estación {device.code} sin conexión",
+                    description=self._station_details(device),
                 )
             )
         return created
+
+    def _station_details(self, device: Device) -> str:
+        """Descripción con todos los datos de la estación, para atenderla sin buscar en otras pantallas."""
+        last = self._local(device.last_seen_at) if device.last_seen_at else "nunca"
+        location = DeviceService(self.session).current_location(device.id)
+        lines = [
+            f"La estación «{device.name}» ({device.code}) perdió la conexión con el servidor: no se comunicó en "
+            f"su intervalo de envío ni en {RECONNECT_ATTEMPTS} intentos de reconexión de "
+            f"{RECONNECT_INTERVAL_SECONDS} s.",
+            "",
+            f"Última conexión: {last}",
+            f"Intervalo de envío: cada {device.sample_interval_s} s",
+            f"Atrapanieblas: {device.fog_collector.name} ({device.fog_collector.code})"
+            if device.fog_collector
+            else "Atrapanieblas: sin asignar",
+            f"Ubicación: {location.location.name}" if location and location.location else "Ubicación: sin registrar",
+            f"Firmware: {device.firmware_version or 'desconocido'}"
+            + (f" (asignado {device.target_firmware.version})" if device.target_firmware else ""),
+        ]
+        latest = {r.sensor_id: r for r in self.readings.latest_valid_per_sensor(device.id)}
+        sensors = SensorRepository(self.session).list_by_device(device.id)
+        if sensors:
+            lines += ["", "Sensores y última lectura válida:"]
+            for sensor in sensors:
+                reading = latest.get(sensor.id)
+                value = (
+                    f"{reading.value:g} {reading.unit} ({self._local(reading.measured_at)})"
+                    if reading
+                    else "sin lecturas"
+                )
+                lines.append(f"- {sensor.code} · {sensor.sensor_type.name} · {sensor.status}: {value}")
+        lines += ["", "Revise la alimentación, la conexión Wi-Fi y el estado del ESP32 (comando `sensores` por USB)."]
+        return "\n".join(lines)
 
     def _anomalies(self, now: datetime) -> list[IncidentReport]:
         hours = self.settings.auto_incident_anomaly_window_hours

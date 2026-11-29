@@ -1,5 +1,6 @@
 """Importa todos los modelos para que Alembic y SQLAlchemy los registren."""
 
+from app.data.models.backups import BackupPolicy, BackupRun
 from app.data.models.incidents import IncidentReport, Notification
 from app.data.models.infrastructure import FogCollector, Greenhouse, Location, Tank
 from app.data.models.inventory import (
@@ -25,11 +26,16 @@ from app.data.models.iot import (
     SensorReading,
     SensorType,
 )
+from app.data.models.ml import MlModel, Prediction
 from app.data.models.people import AcademicLevel, Institution, Position, UserDegree, UserProfile
 from app.data.models.relocations import FogCollectorRelocation
 from app.data.models.security import AccountRecoveryRequest, AuditLog, Permission, Role, User, UserSession
 
 __all__ = [
+    "MlModel",
+    "Prediction",
+    "BackupPolicy",
+    "BackupRun",
     "AcademicLevel",
     "Institution",
     "Position",

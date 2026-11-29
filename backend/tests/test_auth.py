@@ -30,6 +30,7 @@ def test_login_sets_httponly_cookie_and_returns_permissions(client, factory):
         "infraestructura.consultar",
         "incidencias.reportar",
         "reubicaciones.solicitar",
+        "predicciones.consultar",  # AGENTS.md: el docente consulta predicciones
     }
 
 

@@ -19,6 +19,9 @@ class ProvisionalStationOut(BaseModel):
     captado_hoy_litros: float | None = Field(description="Volumen real captado hoy hasta el momento")
     variables: dict[str, float | None] = Field(description="Variables del día base usadas por el modelo")
     faltantes: list[str]
+    completadas: list[str] = Field(
+        default_factory=list, description="No medidas por la estación: completadas con la climatología de Titicachi"
+    )
 
 
 class ProvisionalPredictionOut(BaseModel):
@@ -32,3 +35,51 @@ class ProvisionalPredictionOut(BaseModel):
     dia_base: date
     fecha_predicha: date
     estaciones: list[ProvisionalStationOut] = Field(description="Una por estación conectada; vacía si no hay ninguna")
+
+
+# --- Historial de predicciones -------------------------------------------------------------------
+
+
+class PredictionOut(BaseModel):
+    id: int
+    device_id: int
+    device_code: str
+    device_name: str
+    base_date: date = Field(description="Día D: datos usados (hasta su cierre)")
+    target_date: date = Field(description="Día D+1: volumen estimado")
+    generated_at: datetime
+    origin: Literal["automatica", "solicitada", "retrospectiva"]
+    status: Literal["generada", "datos_insuficientes"]
+    result_liters: float | None
+    actual_liters: float | None = Field(description="Volumen real medido ese día (parcial si el día no terminó)")
+    error_liters: float | None = Field(description="Estimado − real, solo con el día completo")
+    day_complete: bool
+    model_version: str
+    mesh_area_m2: float | None
+    variables: dict[str, float | None]
+    missing: list[str]
+    filled: list[str] = Field(description="Variables completadas con la climatología de Titicachi (NASA POWER)")
+
+
+class PredictionRequest(BaseModel):
+    target_date: date | None = Field(
+        default=None,
+        description="Día a predecir; vacío = hoy. Un día pasado se calcula "
+        "solo con los datos disponibles al cierre del día anterior (retrospectiva).",
+    )
+    device_id: int | None = None
+
+
+class ComparisonSummaryOut(BaseModel):
+    days_compared: int = Field(description="Días completos con predicción y volumen real")
+    mae_liters: float | None = Field(description="Error absoluto medio (L/día)")
+    bias_liters: float | None = Field(description="Error medio con signo: positivo = el modelo sobreestima")
+    total_estimated_liters: float | None
+    total_actual_liters: float | None
+
+
+class ComparisonOut(BaseModel):
+    date_from: date
+    date_to: date
+    summary: ComparisonSummaryOut
+    items: list[PredictionOut]

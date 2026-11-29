@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 
-from app.business.rules.connection import connection_state, stale_after
+from app.business.rules.connection import connection_state, reconnect_attempt, stale_after
 from app.core.clock import utcnow
 from app.data.models.iot import Device
 from tests.test_iot import BATCH, batch, headers, reading, station  # noqa: F401
@@ -10,14 +10,19 @@ from tests.test_iot import BATCH, batch, headers, reading, station  # noqa: F401
 NOW = datetime(2026, 11, 24, 12, 0, tzinfo=UTC)
 
 
-def test_rule_uses_the_sample_interval_with_the_configured_cap():
-    assert stale_after(30) == timedelta(seconds=150)  # 3 intervalos + 60 s
-    assert stale_after(5) == timedelta(seconds=75)
+def test_rule_waits_three_reconnection_attempts_of_15_seconds():
+    # Intervalo + 10 s de margen + 3 intentos de 15 s.
+    assert stale_after(30) == timedelta(seconds=85)
+    assert stale_after(5) == timedelta(seconds=60)
     assert stale_after(3600) == timedelta(minutes=30)  # nunca más que DEVICE_STALE_MINUTES
     assert stale_after(None) == timedelta(minutes=30)
     assert connection_state(None, 30, NOW) == "sin_comunicacion"
-    assert connection_state(NOW - timedelta(seconds=140), 30, NOW) == "al_dia"
-    assert connection_state(NOW - timedelta(seconds=160), 30, NOW) == "desactualizado"
+    ago = lambda s: NOW - timedelta(seconds=s)  # noqa: E731
+    assert connection_state(ago(40), 30, NOW) == "al_dia"
+    assert [reconnect_attempt(ago(s), 30, NOW) for s in (41, 55, 56, 70, 71, 85)] == [1, 1, 2, 2, 3, 3]
+    assert connection_state(ago(60), 30, NOW) == "reconectando"
+    assert connection_state(ago(86), 30, NOW) == "desactualizado"
+    assert reconnect_attempt(ago(86), 30, NOW) is None
 
 
 def test_every_module_detects_the_lost_connection(admin_client, client, station, db):  # noqa: F811

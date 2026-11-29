@@ -26,16 +26,20 @@ firmware/.pio/
 
 # Respaldos de la base de datos (se guardan fuera del repositorio)
 backups/
+backups_desarrollo/
 *.dump
 *.sql.gz
 
 # Artefactos ML: se versionan explícitamente cuando exista el modelo aprobado
 backend/artifacts/*
 !backend/artifacts/.gitkeep
+# Modelo vigente (provisional, clima real de Titicachi): artefacto versionado que carga la API
+!backend/artifacts/modelo_titicachi-*.joblib
 
 # Machine learning (entorno y salidas regenerables de la simulación)
 notebooks/.venv/
 notebooks/simulacion/salidas/
+notebooks/titicachi/salidas/
 
 # Registros de iniciar.sh
 logs/

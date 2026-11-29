@@ -57,7 +57,9 @@ services:
       - ./deployment/certs:/etc/nginx/certs:ro
     networks: [internal]
 
-  # Respaldo diario de PostgreSQL en ./backups (fuera del contenedor de la base de datos).
+  # Respaldos automáticos en ./backups (fuera del contenedor de la base): tres archivos (usuarios y
+  # administración, lecturas y sistema) con la frecuencia, compresión y retención que se configuran en
+  # Administración → Respaldos. Usa pg_dump 16, la misma versión que la base.
   backup:
     image: postgres:16-alpine
     restart: unless-stopped
@@ -69,12 +71,11 @@ services:
       PGUSER: ${POSTGRES_USER:-atrapanieblas}
       PGPASSWORD: ${POSTGRES_PASSWORD}
       PGDATABASE: ${POSTGRES_DB:-atrapanieblas}
-      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-30}
-      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
+      BACKUP_DIR: /backups
     volumes:
       - ./backups:/backups
-      - ./deployment/scripts/backup-loop.sh:/backup-loop.sh:ro
-    entrypoint: ["sh", "/backup-loop.sh"]
+      - ./deployment/scripts:/scripts:ro
+    entrypoint: ["sh", "/scripts/backup-loop.sh"]
     networks: [internal]
 
 volumes:

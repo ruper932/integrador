@@ -18,6 +18,7 @@ router = APIRouter(tags=["Reportes"])
 ReportGenerator = Annotated[AuthContext, Depends(require(Permission.REPORTS_GENERATE))]
 ReportKind = Literal[
     "analisis",
+    "predicciones",
     "volumen",
     "variable",
     "mediciones",

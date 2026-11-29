@@ -1,5 +1,9 @@
 """Gestión de usuarios y roles."""
 
+# Anotaciones diferidas: la clase define un método `list`, que en Python 3.12 (imagen Docker) taparía a
+# `list[...]` en las anotaciones de los métodos siguientes.
+from __future__ import annotations
+
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date

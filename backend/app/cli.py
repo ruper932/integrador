@@ -121,6 +121,26 @@ def seed_demo() -> int:
     return 0
 
 
+def record_predictions(days: int) -> int:
+    """Predicciones de los días anteriores (solo con los datos que había al cierre de cada día base) y de hoy."""
+    from datetime import timedelta
+
+    from app.business.ml.prediction_service import PredictionHistoryService
+    from app.core.clock import utcnow
+
+    with SessionLocal() as session:
+        service = PredictionHistoryService(session)
+        today = utcnow().astimezone(service.tz).date()
+        for back in range(days, 0, -1):
+            saved = service.record(None, origin="retrospectiva", target_date=today - timedelta(days=back))
+            print(f"{today - timedelta(days=back)}: {len(saved)} predicciones")
+        saved = service.record(None, origin="automatica")
+        for p in saved:
+            value = f"{p.result_liters:.2f} L" if p.result_liters is not None else "datos insuficientes"
+            print(f"hoy {today} · {p.device.code}: {value}")
+    return 0
+
+
 def check_incidents() -> int:
     from app.business.services.auto_incident_service import AutoIncidentService
 
@@ -143,9 +163,16 @@ def main() -> int:
     ensure.add_argument("--full-name", default="Administrador del sistema")
     sub.add_parser("seed-demo", help="Cargar datos de demostración (no disponible en producción)")
     sub.add_parser("check-incidents", help="Revisar ahora estaciones sin comunicación y sensores con lecturas anómalas")
+    preds = sub.add_parser(
+        "record-predictions",
+        help="Registrar la predicción de hoy y, con --dias N, las de los N días anteriores (retrospectivas)",
+    )
+    preds.add_argument("--dias", type=int, default=0)
     args = parser.parse_args()
     if args.command == "check-incidents":
         return check_incidents()
+    if args.command == "record-predictions":
+        return record_predictions(args.dias)
     if args.command == "seed-demo":
         return seed_demo()
     if args.command == "create-admin":

@@ -2,7 +2,7 @@
 
 import math
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from app.data.models.iot import SensorType
 
@@ -21,11 +21,19 @@ class ReadingAssessment:
     detail: str | None = None
 
 
+# Ninguna estación del proyecto midió antes de esta fecha: una lectura anterior viene de un reloj sin
+# sincronizar (p. ej. 1970 tras un reinicio sin hora de red) y guardarla como válida ensuciaría el histórico.
+# No hay un límite de antigüedad reciente: una estación sin red reenvía su cola guardada días después.
+EARLIEST_MEASUREMENT = datetime(2024, 1, 1, tzinfo=UTC)
+
+
 def check_timestamp(measured_at: datetime, *, now: datetime, max_future_skew: timedelta) -> None:
     if measured_at.tzinfo is None:
         raise ReadingRejected("La fecha de medición debe incluir zona horaria.")
     if measured_at > now + max_future_skew:
         raise ReadingRejected("La fecha de medición está en el futuro.")
+    if measured_at < EARLIEST_MEASUREMENT:
+        raise ReadingRejected("La fecha de medición es anterior a 2024: el reloj del dispositivo no está sincronizado.")
 
 
 def assess_value(sensor_type: SensorType, value: float | None, unit: str) -> ReadingAssessment:

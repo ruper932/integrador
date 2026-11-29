@@ -7,7 +7,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from app.business.rules.connection import is_stale
+from app.business.rules.connection import connection_state, is_stale, reconnect_attempt
 from app.business.services.measurement_service import VOLUME_TYPE_CODE, MeasurementService
 from app.core.clock import utcnow
 from app.data.models.inventory import MAINTENANCE_FINISHED
@@ -64,6 +64,8 @@ class FogCollectorOverviewService:
                 "status": d.status,
                 "last_seen_at": d.last_seen_at,
                 "is_stale": is_stale(d.last_seen_at, d.sample_interval_s, now),
+                "connection": connection_state(d.last_seen_at, d.sample_interval_s, now),
+                "reconnect_attempt": reconnect_attempt(d.last_seen_at, d.sample_interval_s, now),
             }
             for d in self.devices.list(limit=100, fog_collector_id=fc.id)
         ]

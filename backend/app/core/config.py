@@ -61,8 +61,9 @@ class Settings(BaseSettings):
     station_api_url: str = ""  # p. ej. http://192.168.1.10/api/v1/iot/measurements/batch
     station_ntp_server: str = ""  # servidor de hora de la red local
 
-    # Modelo de ML (provisional: entrenado con datos simulados). Se carga desde la carpeta controlada de artefactos.
-    ml_artifact_path: Path = Path(__file__).resolve().parents[2] / "artifacts" / "modelo_sim-0.1.0.joblib"
+    # Modelo de ML (provisional: clima real de Titicachi con volumen estimado; ver notebooks/titicachi).
+    # Se carga desde la carpeta controlada de artefactos.
+    ml_artifact_path: Path = Path(__file__).resolve().parents[2] / "artifacts" / "modelo_titicachi-0.2.0.joblib"
 
 
 @lru_cache

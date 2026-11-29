@@ -1,14 +1,15 @@
 #!/bin/sh
-# Restaura un respaldo en la base del despliegue Docker.
-# Uso: deployment/scripts/restore.sh backups/atrapanieblas_YYYYMMDD_HHMMSS.dump
+# Restaura en la base del despliegue Docker los tres respaldos más recientes (sistema, usuarios y
+# lecturas) de ./backups, o los tres indicados (rutas dentro de ./backups).
+# Uso: deployment/scripts/restore.sh
+#      deployment/scripts/restore.sh sistema/sistema_X.dump.gz usuarios/usuarios_X.dump lecturas/lecturas_X.dump
 # ATENCIÓN: reemplaza el contenido actual de la base de datos. Detiene la API durante la restauración.
 set -eu
-dump="${1:?Indique el archivo de respaldo}"
-[ -f "$dump" ] || { echo "No existe $dump" >&2; exit 1; }
-printf "Se reemplazará la base de datos actual con %s. Escriba RESTAURAR para continuar: " "$dump"
+set -- $(for f in "$@"; do printf '/backups/%s ' "$f"; done)
+printf "Se reemplazará la base de datos actual con los respaldos. Escriba RESTAURAR para continuar: "
 read -r answer
 [ "$answer" = "RESTAURAR" ] || { echo "Cancelado."; exit 1; }
 docker compose stop api
-docker compose exec -T db sh -c 'pg_restore --clean --if-exists --no-owner -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < "$dump"
+docker compose exec -T backup sh -c 'sh /scripts/restore-sets.sh "$PGDATABASE" "$@"' sh "$@"
 docker compose start api
 echo "Restauración completada."

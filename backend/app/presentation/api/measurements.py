@@ -117,6 +117,8 @@ def dashboard_summary(db: DbSession, _: DashboardReader) -> DashboardSummaryOut:
             last_seen_at=s.device.last_seen_at,
             minutes_since_last_seen=s.minutes_since_last_seen,
             is_stale=s.is_stale,
+            connection=s.connection,  # type: ignore[arg-type]
+            reconnect_attempt=s.reconnect_attempt,
         )
         for s in summary.devices
     ]
@@ -206,6 +208,8 @@ def dashboard_live(
             last_seen_at=device.last_seen_at,
             sample_interval_s=device.sample_interval_s,
             is_stale=live.is_stale,
+            connection=live.connection,  # type: ignore[arg-type]
+            reconnect_attempt=live.reconnect_attempt,
         ),
         variables=[
             LiveVariableOut(

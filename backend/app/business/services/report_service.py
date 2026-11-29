@@ -12,7 +12,13 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
 
-from app.business.rules.connection import CONNECTION_LABELS, MISSED_INTERVALS, connection_state
+from app.business.ml.prediction_service import PredictionHistoryService
+from app.business.rules.connection import (
+    CONNECTION_LABELS,
+    RECONNECT_ATTEMPTS,
+    RECONNECT_INTERVAL_SECONDS,
+    connection_state,
+)
 from app.business.services.analysis_service import AnalysisService
 from app.business.services.audit_service import AuditService
 from app.business.services.context import RequestContext
@@ -643,6 +649,63 @@ class ReportService:
             ],
         )
 
+    # --- Estimación de volumen ----------------------------------------------------------
+
+    def _build_predicciones(self, f: ReportFilters) -> Report:
+        views, _ = PredictionHistoryService(self.session).history(
+            offset=0,
+            limit=MAX_REPORT_ROWS,
+            device_id=f.device_id,
+            date_from=self._local(f.date_from).date(),  # type: ignore[union-attr]
+            date_to=self._local(f.date_to).date(),  # type: ignore[union-attr]
+        )
+        rows: list[list[object]] = []
+        for v in sorted(views, key=lambda v: (v.prediction.target_date, v.prediction.device.code)):
+            p = v.prediction
+            error = (
+                round(p.result_liters - v.actual_liters, 2)
+                if v.day_complete and p.result_liters is not None and v.actual_liters is not None
+                else None
+            )
+            rows.append(
+                [
+                    p.target_date,
+                    p.base_date,
+                    p.device.code,
+                    p.result_liters,
+                    v.actual_liters if v.day_complete else None,
+                    error,
+                    "Día en curso" if not v.day_complete else readable(p.status),
+                    readable(p.origin),
+                    len(p.filled or []),
+                    p.model.version,
+                    self._local(p.generated_at),
+                ]
+            )
+        return Report(
+            title="Predicciones de volumen y volumen real",
+            filename="predicciones",
+            columns=[
+                "Día predicho",
+                "Día base",
+                "Estación",
+                "Estimado (L)",
+                "Real (L)",
+                "Error (L)",
+                "Estado",
+                "Origen",
+                "Variables completadas con NASA POWER",
+                "Versión del modelo",
+                "Generada",
+            ],
+            rows=rows,
+            filters=[
+                "Real: suma de lecturas válidas de volumen del día predicho (solo días cerrados).",
+                "Variables completadas: las que la estación no midió y se tomaron de la climatología de "
+                "Titicachi (NASA POWER 2015–2025, media del mismo día del año).",
+            ],
+        )
+
     # --- Estaciones -------------------------------------------------------------------
 
     def _build_dispositivos(self, f: ReportFilters) -> Report:
@@ -686,8 +749,8 @@ class ReportService:
             ],
             rows=rows,
             filters=[
-                f"Se considera desactualizado tras {MISSED_INTERVALS} intervalos de envío sin comunicación "
-                f"(como máximo {get_settings().device_stale_minutes} minutos)."
+                f"Sin conexión: no se comunicó en su intervalo de envío ni en {RECONNECT_ATTEMPTS} intentos de "
+                f"reconexión de {RECONNECT_INTERVAL_SECONDS} s (como máximo {get_settings().device_stale_minutes} min)."
             ],
         )
 

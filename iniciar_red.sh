@@ -72,6 +72,23 @@ info "Iniciando API en el puerto $API_PORT…"
 (cd "$BACKEND" && exec .venv/bin/uvicorn app.main:app --host 0.0.0.0 --port "$API_PORT") >"$LOGS/api.log" 2>&1 &
 PIDS+=($!)
 
+# Respaldos automáticos (los mismos que en el servidor): cada minuto revisa las políticas de
+# Administración → Respaldos y guarda los archivos en backups_desarrollo/ (excluida de git).
+if command -v pg_dump >/dev/null; then
+  info "Iniciando el servicio de respaldo (carpeta backups_desarrollo/)…"
+  # Conexión tomada de DATABASE_URL (backend/.env) como variables de libpq; no se muestra.
+  PG_ENV="$("$BACKEND/.venv/bin/python" -I -c '
+import re, shlex, sys
+url = [l.split("=", 1)[1].strip().strip("\"") for l in open(sys.argv[1]) if l.startswith("DATABASE_URL=")][0]
+u, p, h, port, db = re.match(r"[^:]+://([^:]+):([^@]+)@([^:/]+):?(\d*)/(.+)", url).groups()
+print(" ".join(f"{k}={shlex.quote(v)}" for k, v in (("PGUSER", u), ("PGPASSWORD", p), ("PGHOST", h), ("PGPORT", port or "5432"), ("PGDATABASE", db))))
+' "$BACKEND/.env")"
+  (eval "export $PG_ENV"; BACKUP_DIR="$ROOT/backups_desarrollo" exec sh "$ROOT/deployment/scripts/backup-loop.sh") >"$LOGS/respaldos.log" 2>&1 &
+  PIDS+=($!)
+else
+  info "pg_dump no está instalado: los respaldos automáticos no se ejecutarán en este equipo."
+fi
+
 info "Iniciando frontend en el puerto $WEB_PORT…"
 (cd "$FRONTEND" && exec node_modules/.bin/vite --host 0.0.0.0 --port "$WEB_PORT" --strictPort) >"$LOGS/frontend.log" 2>&1 &
 PIDS+=($!)
@@ -84,6 +101,7 @@ for _ in $(seq 1 60); do
   Abra en su navegador:  http://$LAN_IP:$WEB_PORT   (en este equipo también http://localhost:$WEB_PORT)
   Documentación API:     http://$LAN_IP:$API_PORT/docs
   Registros:             $LOGS/
+  Respaldos:             $ROOT/backups_desarrollo/ (configurables en Administración → Respaldos)
 
   Configuración del ESP32 (consola serie):
     set api_url http://$LAN_IP:$API_PORT/api/v1/iot/measurements/batch

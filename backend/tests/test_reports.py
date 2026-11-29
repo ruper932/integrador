@@ -93,6 +93,7 @@ def test_catalog_groups_reports_by_module_and_permission(admin_client, make_clie
         "Reportes de incidencia",
         "Usuarios y auditoría",
         "Análisis estadístico",
+        "Estimación de volumen",
     }
     kardex = next(r for r in admin if r["kind"] == "inventario_kardex")
     assert {"key": "item_id", "label": "Repuesto", "required": True} in kardex["filters"]
@@ -212,3 +213,29 @@ def test_users_report_filters_by_role(admin_client, factory):
     header, _, rows = sheet_lines(response)
     assert [r[0] for r in rows] == ["doc-u1"]
     assert "Rol: docente" in header
+
+
+def test_user_text_is_never_exported_as_a_formula(admin_client):
+    """Inyección de fórmulas: un texto escrito por un usuario no se ejecuta al abrir el CSV o el Excel."""
+    device = admin_client.post("/api/v1/devices", json={"code": "esp32-51", "name": "Estación 51"}).json()["device"]
+    attack = '=HYPERLINK("http://sitio-ajeno.example","clic")'
+    created = admin_client.post(
+        "/api/v1/maintenance",
+        json={
+            "device_id": device["id"],
+            "performed_at": datetime.now(UTC).isoformat(),
+            "maintenance_type": "limpieza",
+            "description": attack,
+            "final_status": "operativo",
+        },
+    )
+    assert created.status_code == 201, created.text
+
+    csv_text = admin_client.get(EXPORT, params={"report": "mantenimientos", "format": "csv"}).text
+    assert "'=HYPERLINK" in csv_text
+
+    workbook = load_workbook(
+        io.BytesIO(admin_client.get(EXPORT, params={"report": "mantenimientos", "format": "xlsx"}).content)
+    )
+    cells = [c for ws in workbook.worksheets for row in ws.iter_rows() for c in row if c.value == attack]
+    assert cells and all(c.data_type == "s" for c in cells)  # texto, no fórmula

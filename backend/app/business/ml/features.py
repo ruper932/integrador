@@ -68,7 +68,7 @@ def build_daily(hourly: pd.DataFrame) -> pd.DataFrame:
     daily["volumen_dia_anterior"] = daily["volumen_dia"].shift(1)
     daily["volumen_media_7d"] = daily["volumen_dia"].rolling(7, min_periods=4).mean()
     daily["presion_cambio"] = daily["presion_media"].diff()
-    doy = daily.index.dayofyear
+    doy = daily.index.day_of_year
     daily["dia_anio_sen"] = np.sin(2 * np.pi * doy / 365.25)
     daily["dia_anio_cos"] = np.cos(2 * np.pi * doy / 365.25)
 

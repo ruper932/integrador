@@ -106,6 +106,15 @@ def test_future_and_unknown_sensor_readings_are_rejected(client, station, db):
     assert db.scalars(select(SensorReading)).all() == []
 
 
+def test_reading_from_an_unsynchronized_clock_is_rejected(client, station, db):
+    # Un ESP32 que reinició sin hora de red fecha sus lecturas en 1970: no se guardan como válidas.
+    epoch = datetime(1970, 1, 1, 0, 5, tzinfo=UTC)
+    body = client.post(BATCH, json=batch(reading("temp", 10, "C", measured_at=epoch)), headers=headers(station)).json()
+    assert body["rejected"] == 1
+    assert "no está sincronizado" in body["results"][0]["detail"]
+    assert db.scalars(select(SensorReading)).all() == []
+
+
 def test_naive_datetime_is_rejected_by_schema(client, station):
     item = reading("temp", 10, "C")
     item["measured_at"] = "2025-01-01T10:00:00"

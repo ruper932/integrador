@@ -13,7 +13,7 @@ CODE_PATTERN = r"^[A-Za-z0-9_.-]{2,40}$"
 DeviceStatus = Literal["activo", "inactivo", "mantenimiento"]
 Bucket = Literal["hour", "day", "week", "month"]
 SampleInterval = Literal[5, 30, 60]
-Connection = Literal["al_dia", "desactualizado", "sin_comunicacion"]
+Connection = Literal["al_dia", "reconectando", "desactualizado", "sin_comunicacion"]
 Orientation = Literal["N", "NE", "E", "SE", "S", "SO", "O", "NO"]
 
 
@@ -276,6 +276,8 @@ class DeviceStatusOut(BaseModel):
     last_seen_at: datetime | None
     minutes_since_last_seen: int | None
     is_stale: bool
+    connection: Connection
+    reconnect_attempt: int | None = Field(default=None, description="Intento de reconexión en curso (1 a 3)")
 
 
 class LatestValueOut(BaseModel):
@@ -350,6 +352,8 @@ class LiveDeviceOut(BaseModel):
     last_seen_at: datetime | None
     sample_interval_s: int
     is_stale: bool
+    connection: Connection
+    reconnect_attempt: int | None = None
 
 
 class LiveOut(BaseModel):

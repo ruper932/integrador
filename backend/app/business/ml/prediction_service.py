@@ -1,16 +1,20 @@
 """Estimación PROVISIONAL del volumen con el único modelo de ML y datos en vivo de las estaciones.
 
-Marca interna: el artefacto disponible es el de la simulación (`sim-*`), entrenado con datos
-sintéticos. Sirve para ver el flujo funcionando con lecturas reales, no para planificar: sus cifras no
-están validadas. Las estimaciones se calculan al consultar y no se guardan; las tablas
-`ml_models`/`predictions` y la comparación real vs. estimado quedan para el modelo de producción.
+El artefacto vigente (`titicachi-*`, notebooks/titicachi) se entrenó con el clima real de Titicachi (NASA
+POWER, 2015–2022) y un volumen ESTIMADO con la fórmula física de captación, porque todavía no hay volumen
+medido. Es provisional: se reentrena con el volumen real de la estación. Las estimaciones se calculan al
+consultar y no se guardan; las tablas `ml_models`/`predictions` y la comparación real vs. estimado quedan para
+el modelo de producción.
 
-Para cada estación conectada se arma el día base D (ayer, completo, hora de Bolivia) con el mismo
-código de preparación del entrenamiento y se estima el volumen de hoy (D+1).
+Para cada estación conectada se arma el día base D (ayer, completo, hora de Bolivia) con el mismo código de
+preparación del entrenamiento y se estima el volumen de hoy (D+1).
 """
 
+import json
 import warnings
-from datetime import datetime, time, timedelta
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import date, datetime, time, timedelta
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -23,14 +27,19 @@ from sqlalchemy.orm import Session
 
 from app.business.ml.features import build_daily
 from app.business.ml.inference import predict
-from app.business.services.measurement_service import MeasurementService
+from app.business.services.audit_service import AuditService
+from app.business.services.context import RequestContext
+from app.business.services.measurement_service import VOLUME_TYPE_CODE, MeasurementService
 from app.core.clock import utcnow
 from app.core.config import get_settings
+from app.core.errors import BusinessRuleError
 from app.data.models.iot import Device
-from app.data.repositories.iot import DeviceRepository
+from app.data.models.ml import MlModel, Prediction
+from app.data.repositories.iot import DeviceRepository, SensorRepository
+from app.data.repositories.ml import MlModelRepository, PredictionRepository
 
 PROVISIONAL = True
-TRAINING_MESH_AREA_M2 = 40.0  # área de malla de los datos sintéticos (notebooks/simulacion/generar_datos.py)
+TRAINING_MESH_AREA_M2 = 40.0  # área de malla del entrenamiento si el artefacto no la indica
 HISTORY_DAYS = 7  # días previos al día base: volumen del día anterior y media de 7 días
 # Mismos códigos que los tipos de sensor del sistema y que las columnas usadas al entrenar.
 VARIABLES = (
@@ -50,6 +59,10 @@ def _load(path: str, modified: float) -> dict[str, Any]:
     with warnings.catch_warnings():
         warnings.simplefilter("error", InconsistentVersionWarning)
         return joblib.load(path)
+
+
+# Límite de las predicciones retrospectivas (calculadas después para un día pasado).
+MAX_RETROSPECTIVE_DAYS = 366
 
 
 def load_artifact(path: Path) -> tuple[dict[str, Any] | None, str | None]:
@@ -76,12 +89,9 @@ class ProvisionalPredictionService:
         today = now.astimezone(self.tz).date()
         base_day = today - timedelta(days=1)
         artifact, reason = load_artifact(self.settings.ml_artifact_path)
-        stale = timedelta(minutes=self.settings.device_stale_minutes)
-        connected = [
-            d
-            for d in self.devices.list(limit=1000, order_by=Device.code)
-            if d.status == "activo" and d.last_seen_at and now - d.last_seen_at <= stale
-        ]
+        # Todas las estaciones activas: la estimación de hoy usa los datos de ayer (y la climatología para lo
+        # que no midieron), así que no depende de que estén conectadas en este momento.
+        connected = [d for d in self.devices.list(limit=1000, order_by=Device.code) if d.status == "activo"]
         metadata = artifact["metadata"] if artifact else {}
         return {
             "provisional": PROVISIONAL,
@@ -93,7 +103,7 @@ class ProvisionalPredictionService:
             "generado_en": now,
             "dia_base": base_day,
             "fecha_predicha": today,
-            "estaciones": [self._station(d, artifact, base_day, now) for d in connected] if artifact else [],
+            "estaciones": [self._station(d, artifact, base_day, now)[0] for d in connected] if artifact else [],
         }
 
     def _hourly(self, device: Device, start: datetime, end: datetime) -> pd.DataFrame:
@@ -110,9 +120,13 @@ class ProvisionalPredictionService:
                 hourly.loc[pd.Timestamp(point.bucket).tz_convert("UTC"), code] = point.value
         return hourly.rename_axis("measured_at").reset_index()
 
-    def _station(self, device: Device, artifact: dict[str, Any], base_day: Any, now: datetime) -> dict[str, Any]:
+    def _station(
+        self, device: Device, artifact: dict[str, Any], base_day: Any, until: datetime
+    ) -> tuple[dict[str, Any], float]:
+        """Estimación para el día siguiente a `base_day` usando solo las lecturas anteriores a `until`.
+        Devuelve también el factor de escala de la malla."""
         start = datetime.combine(base_day - timedelta(days=HISTORY_DAYS), time(), self.tz)
-        hourly = self._hourly(device, start, now)
+        hourly = self._hourly(device, start, until)
         daily = build_daily(hourly)
         row = daily.loc[pd.Timestamp(base_day)] if pd.Timestamp(base_day) in daily.index else pd.Series(dtype=float)
         variables = {f: (None if pd.isna(row.get(f)) else round(float(row[f]), 3)) for f in artifact["features"]}
@@ -120,11 +134,20 @@ class ProvisionalPredictionService:
         # El modelo aprendió litros de una malla de 40 m²: el volumen se lleva a esa escala y se devuelve.
         collector = device.fog_collector
         area = float(collector.mesh_area_m2) if collector and collector.mesh_area_m2 else None
-        factor = TRAINING_MESH_AREA_M2 / area if area else 1.0
+        training_area = float(artifact["metadata"].get("area_malla_m2", TRAINING_MESH_AREA_M2))
+        factor = training_area / area if area else 1.0
         scaled = row.copy()
         for feature in VOLUME_FEATURES:
             if feature in scaled:
                 scaled[feature] = scaled[feature] * factor
+        # Lo que la estación no midió se completa con la climatología de Titicachi del mismo día del año
+        # (NASA POWER 2015–2025, guardada en el artefacto). Queda registrado en «completadas».
+        climate = artifact.get("climatologia", {}).get(pd.Timestamp(base_day).day_of_year, {})
+        filled = [f for f in artifact["features"] if pd.isna(scaled.get(f)) and f in climate]
+        for feature in filled:
+            scaled[feature] = climate[feature]
+            shown = climate[feature] / factor if feature in VOLUME_FEATURES else climate[feature]
+            variables[feature] = round(float(shown), 3)
         result = predict(artifact, scaled, (base_day + timedelta(days=1)).isoformat())
         estimate = result["resultado_litros"]
 
@@ -142,5 +165,132 @@ class ProvisionalPredictionService:
             "referencia_media_7d_litros": variables.get("volumen_media_7d"),
             "captado_hoy_litros": None if pd.isna(today_volume) else round(float(today_volume), 2),
             "variables": variables,
-            "faltantes": [f for f, v in variables.items() if v is None],  # también si se estimó sin ellas
-        }
+            # No medidas por la estación (también si se estimó sin ellas o completándolas).
+            "faltantes": [f for f in artifact["features"] if pd.isna(row.get(f))],
+            "completadas": filled,
+        }, factor
+
+
+# --- Historial de predicciones ------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class PredictionView:
+    prediction: Prediction
+    actual_liters: float | None  # volumen real medido el día predicho (None si no hay lecturas)
+    day_complete: bool  # False mientras el día predicho no terminó (el real es parcial)
+
+
+class PredictionHistoryService:
+    """Guarda las predicciones (fecha, variables usadas, resultado, versión del modelo y estado) y las compara
+    con el volumen real registrado. Una predicción por estación, día y versión: nunca se reescribe."""
+
+    def __init__(self, session: Session) -> None:
+        self.session = session
+        self.estimator = ProvisionalPredictionService(session)
+        self.models = MlModelRepository(session)
+        self.predictions = PredictionRepository(session)
+        self.sensors = SensorRepository(session)
+        self.audit = AuditService(session)
+        self.tz = self.estimator.tz
+
+    def _model(self, artifact: dict[str, Any]) -> MlModel:
+        metadata = artifact["metadata"]
+        model = self.models.get_by(version=metadata["version_modelo"])
+        if model is None:
+            horizon = metadata.get("horizonte") or metadata.get("horizonte_supuesto") or "Día siguiente (D+1)"
+            model = self.models.add(
+                MlModel(
+                    version=metadata["version_modelo"],
+                    horizon=horizon,
+                    details=json.loads(json.dumps(metadata, default=str)),
+                )
+            )
+        return model
+
+    def _active(self, device_id: int | None) -> list[Device]:
+        """Estaciones activas (lo que no midan se completa con la climatología y queda indicado)."""
+        devices = [self.estimator.devices.get(device_id)] if device_id else self.estimator.devices.list(limit=1000)
+        return [d for d in devices if d is not None and d.status == "activo"]
+
+    def record(
+        self, ctx: RequestContext | None, *, origin: str, target_date: date | None = None, device_id: int | None = None
+    ) -> list[Prediction]:
+        now = utcnow()
+        today = now.astimezone(self.tz).date()
+        target = target_date or today
+        if target > today:
+            raise BusinessRuleError("No se predice un día que todavía no empezó.", code="fecha_futura")
+        if target < today - timedelta(days=MAX_RETROSPECTIVE_DAYS):
+            # Sin lecturas de la estación, todo saldría de la climatología: no sería una predicción de esa estación.
+            raise BusinessRuleError(
+                f"Solo se calculan predicciones de los últimos {MAX_RETROSPECTIVE_DAYS} días.", code="fecha_muy_antigua"
+            )
+        artifact, reason = load_artifact(self.estimator.settings.ml_artifact_path)
+        if artifact is None:
+            raise BusinessRuleError(reason or "El modelo no está disponible.", code="modelo_no_disponible")
+        # Un solo proceso registra a la vez: el otro espera y encuentra las predicciones ya guardadas.
+        self.predictions.lock_recording()
+        model = self._model(artifact)
+        base = target - timedelta(days=1)
+        # Solo lo disponible al cierre del día base (sin datos del día predicho ni posteriores).
+        until = min(now, datetime.combine(target, time(), self.tz))
+        saved = []
+        for device in self._active(device_id):
+            existing = self.predictions.find(model_id=model.id, device_id=device.id, target_date=target)
+            if existing:
+                saved.append(existing)
+                continue
+            station, _ = self.estimator._station(device, artifact, base, until)  # noqa: SLF001 - mismo módulo
+            saved.append(
+                self.predictions.add(
+                    Prediction(
+                        model_id=model.id,
+                        device_id=device.id,
+                        base_date=base,
+                        target_date=target,
+                        origin=origin,
+                        status=station["estado"],
+                        result_liters=station["resultado_litros"],
+                        mesh_area_m2=station["mesh_area_m2"],
+                        variables=station["variables"],
+                        missing=station["faltantes"],
+                        filled=station["completadas"],
+                        requested_by_id=ctx.user_id if ctx else None,
+                    )
+                )
+            )
+        if ctx is not None:
+            self.audit.record(
+                ctx,
+                "prediccion.generar",
+                entity_type="prediction",
+                details={"fecha_predicha": target.isoformat(), "origen": origin, "estaciones": len(saved)},
+            )
+        self.session.commit()
+        return saved
+
+    def _actual(self, predictions: Sequence[Prediction]) -> dict[tuple[int, date], float]:
+        """Volumen real por estación y día (suma de lecturas válidas, hora de Bolivia)."""
+        actual: dict[tuple[int, date], float] = {}
+        by_device: dict[int, list[date]] = {}
+        for p in predictions:
+            by_device.setdefault(p.device_id, []).append(p.target_date)
+        for device_id, days in by_device.items():
+            start = datetime.combine(min(days), time(), self.tz)
+            end = datetime.combine(max(days) + timedelta(days=1), time(), self.tz)
+            series = self.estimator.measurements.series(
+                sensor_type_code=VOLUME_TYPE_CODE, bucket="day", date_from=start, date_to=end, device_id=device_id
+            )
+            for point in series.points:
+                if point.value is not None:
+                    actual[(device_id, pd.Timestamp(point.bucket).date())] = float(point.value)
+        return actual
+
+    def history(self, **filters: Any) -> tuple[list[PredictionView], int]:
+        items, total = self.predictions.search(**filters)
+        actual = self._actual(items)
+        today = utcnow().astimezone(self.tz).date()
+        return [
+            PredictionView(p, actual.get((p.device_id, p.target_date)), p.target_date < today) for p in items
+        ], total

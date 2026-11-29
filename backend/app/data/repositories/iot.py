@@ -115,6 +115,10 @@ class MeasurementBatchRepository(Repository[MeasurementBatch]):
 class SensorReadingRepository(Repository[SensorReading]):
     model = SensorReading
 
+    def max_id(self) -> int:
+        """Identificador de la última lectura recibida (0 si no hay): cambia con cada medición nueva."""
+        return self.session.scalar(select(func.coalesce(func.max(SensorReading.id), 0))) or 0
+
     def existing_message_uids(self, uids: Sequence[uuid.UUID]) -> set[uuid.UUID]:
         if not uids:
             return set()

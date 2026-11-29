@@ -21,6 +21,7 @@ LABELS = {
     "calibracion": "Calibración",
     "inspeccion": "Inspección",
     "mantenimiento": "En mantenimiento",
+    "automatica": "Automática",
 }
 
 
@@ -409,7 +410,46 @@ def _auditoria(report: Report) -> None:
     ]
 
 
+# --- Estimación de volumen ------------------------------------------------------------------------
+
+
+def _predicciones(report: Report) -> None:
+    rows = report.rows
+    estimated = [_num(r[3]) for r in rows]
+    pairs = [(e, a) for e, a in ((_num(r[3]), _num(r[4])) for r in rows) if e is not None and a is not None]
+    errors = [e - a for e, a in pairs]
+    report.summary = [
+        ("Predicciones", _fmt(len(rows), 0)),
+        ("Días comparados con el real", _fmt(len(pairs), 0)),
+        ("Error medio absoluto", f"{_fmt(sum(abs(x) for x in errors) / len(errors)) if errors else '—'} L"),
+        ("Sesgo (estimado − real)", f"{_fmt(sum(errors) / len(errors)) if errors else '—'} L"),
+        ("Total estimado", f"{_fmt(sum(e for e in estimated if e is not None))} L"),
+        ("Total real (días comparados)", f"{_fmt(sum(a for _, a in pairs))} L"),
+    ]
+    # Por día: suma de las estaciones (la misma vista que el gráfico del módulo).
+    days = sorted({r[0] for r in rows})
+    est_by_day = {d: 0.0 for d in days}
+    real_by_day: dict[Any, float | None] = {d: None for d in days}
+    for r in rows:
+        est_by_day[r[0]] += _num(r[3]) or 0.0
+        if _num(r[4]) is not None:
+            real_by_day[r[0]] = (real_by_day[r[0]] or 0.0) + float(r[4])
+    labels = [d.strftime("%d/%m/%Y") if isinstance(d, (date, datetime)) else _label(d) for d in days]
+    report.charts = [
+        Chart(
+            "Volumen estimado y real por día",
+            "line",
+            labels,
+            [Series("Estimado", [est_by_day[d] for d in days]), Series("Real", [real_by_day[d] for d in days])],
+            "L",
+        ),
+        _counts("Predicciones por estación", _values(report, "Estación"), "predicciones"),
+        _counts("Estado de las predicciones", _values(report, "Estado"), "predicciones"),
+    ]
+
+
 DECORATORS: dict[str, Callable[[Report], None]] = {
+    "predicciones": _predicciones,
     "volumen": _series,
     "variable": _series,
     "mediciones": _mediciones,

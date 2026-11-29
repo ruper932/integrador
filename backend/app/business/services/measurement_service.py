@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
 
-from app.business.rules.connection import is_stale
+from app.business.rules.connection import connection_state, is_stale, reconnect_attempt
 from app.core.clock import utcnow
 from app.core.config import get_settings
 from app.core.errors import BusinessRuleError, NotFoundError
@@ -29,6 +29,8 @@ class DeviceStatus:
     device: Device
     is_stale: bool
     minutes_since_last_seen: int | None
+    connection: str  # al_dia | reconectando | desactualizado | sin_comunicacion
+    reconnect_attempt: int | None
 
 
 @dataclass(frozen=True)
@@ -103,6 +105,8 @@ class LiveSnapshot:
     device: Device
     is_stale: bool
     variables: list[LiveVariable]
+    connection: str
+    reconnect_attempt: int | None
 
 
 _BUCKET_SIZES = {
@@ -175,6 +179,8 @@ class MeasurementService:
             device=device,
             is_stale=self._is_stale(device.last_seen_at, device, now),
             variables=variables,
+            connection=connection_state(device.last_seen_at, device.sample_interval_s, now),
+            reconnect_attempt=reconnect_attempt(device.last_seen_at, device.sample_interval_s, now),
         )
 
     def summary(self) -> DashboardSummary:
@@ -184,6 +190,8 @@ class MeasurementService:
             DeviceStatus(
                 device=d,
                 is_stale=self._is_stale(d.last_seen_at, d, now),
+                connection=connection_state(d.last_seen_at, d.sample_interval_s, now),
+                reconnect_attempt=reconnect_attempt(d.last_seen_at, d.sample_interval_s, now),
                 minutes_since_last_seen=int((now - d.last_seen_at).total_seconds() // 60) if d.last_seen_at else None,
             )
             for d in devices
