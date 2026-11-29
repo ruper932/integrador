@@ -7,8 +7,9 @@
 >   decorativo; no se usa para texto porque sobre crema da 2,96:1), salvia clara `#B9D2C2` (superficies de
 >   acento y etiquetas), arena `#E7D7C7` (superficies secundarias) y crema `#FBF7F1` (fondo de página); tarjetas blancas.
 >   Texto secundario `#55675C`, bordes `#E9DFD3`, foco `#5A8768`. Estados: menta (éxito), durazno (advertencia), rosa
->   (error), siempre con icono y texto. Gráficos: serie principal en verde `#428C5C`; real `#6A8ED4` vs. estimado
->   `#B87A43`; el resto usa `--chart-2..5` (validados: contraste ≥ 3:1 y separación para daltonismo).
+>   (error), siempre con icono y texto. Gráficos: **un solo color de datos**, verde `#428C5C` (`--chart-1`), para toda
+>   serie única (el título dice qué variable es); azul `#6A8ED4` y arcilla `#B87A43` solo para comparar (real vs.
+>   estimado) o para la polaridad (correlación positiva/negativa); `--chart-2..5` solo para gráficos con varias series.
 > - **Contraste para lo importante (2026-11-19):** la acción principal usa verde bosque `#2B4D3B` con texto crema
 >   (`--emphasis`, 8,8:1; en oscuro salvia clara con texto verde). La salvia clara queda para superficies. Lo que pide
 >   actuar a la persona («Le toca a usted», «Su turno», avisos sin leer) usa arcilla `#A3561C` (`--attention`, 5,4:1;
@@ -18,12 +19,19 @@
 > - **Lectura cómoda:** texto pequeño mínimo 13 px (`text-xs`), ejes de gráficos 12 px, descripciones de hasta ~70
 >   caracteres por línea, sin texto atenuado con opacidad y sin mayúsculas sostenidas. Botones secundarios con borde
 >   gris verdoso (`--input`), no oscuro.
-> - **Diferenciar secciones:** tonos `tone-blue|mint|peach|lavender|rose` (StatCard `color`), encabezados de tarjeta
->   con fondo suave y tablas con filas alternas.
+> - **Sin sobrecarga visual (2026-11-29):** el color solo comunica (estado, acción o comparación); lo demás es neutro.
+>   Tarjetas planas (borde, sin sombra) y encabezados de tarjeta sin fondo; tablas con encabezado suave (`--muted`) y
+>   líneas finas, sin filas alternas; íconos de indicadores en un solo tono (`--accent`). Lo normal se ve tranquilo:
+>   «válida», «activo», «operativo» o «finalizado» como texto verde con ícono, sin fondo; advertencias y errores
+>   conservan su etiqueta. Etiquetas neutras sobre `--muted`, no arena. Ejes de conteos sin decimales. Acciones poco
+>   frecuentes de una fila en «Más acciones». La etiqueta de sección de cada página es la categoría del menú.
+>   Sin degradés en ningún elemento.
 > - **Tipografía:** sans del sistema para toda la interfaz; mono solo para códigos/claves. Títulos `font-semibold`, sin
 >   tracking negativo, sin mayúsculas sostenidas. Título de página 24–28 px.
-> - **Forma:** radios 6 px (controles) y 12 px (tarjetas); sombra muy suave solo en tarjetas.
-> - **Descartado del estilo anterior:** serif de póster, monoespaciada en la UI, amarillo resaltador y barras decorativas.
+> - **Forma:** radios 6 px (controles) y 12 px (tarjetas); botones y campos de 36 px de alto. Sombra solo en lo que flota
+>   (menús, ventanas, avisos emergentes) y en la opción elegida de un selector segmentado.
+> - **Descartado:** serif de póster, monoespaciada en la UI, amarillo resaltador, barras decorativas (estilo editorial) y,
+>   desde 2026-11-29, los tonos `tone-*` en indicadores, un color por variable en los gráficos y las filas alternas.
 >
 > El resto del documento describe el estilo editorial original y se conserva como referencia de espaciado y estructura.
 > Warm editorial zine. Cream paper, serif posters, mono marginalia, a single yellow highlighter mark.

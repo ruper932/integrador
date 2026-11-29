@@ -19,32 +19,40 @@ externos. Tiene cuatro piezas:
 ```text
    Equipos de la red local                         Servidor institucional (Docker Compose)
  ┌──────────────────────────┐                 ┌───────────────────────────────────────────────┐
- │ Navegador (React)        │── HTTP :80 ───▶ │  web: Nginx ── sirve el frontend compilado    │
+ │ Navegador (React)        │── HTTPS :443 ─▶ │  web: Nginx ── sirve el frontend compilado    │
  └──────────────────────────┘                 │      │  /api/*                                 │
  ┌──────────────────────────┐                 │      ▼                                        │
  │ ESP32 (estación IoT)     │── HTTP :80 ───▶ │  api: FastAPI (Uvicorn) ──▶ db: PostgreSQL    │
  │ buffer local en LittleFS │  /api/v1/iot/…  │                                    ▲          │
- └──────────────────────────┘                 │  backup: pg_dump diario → ./backups (fuera)   │
+ └──────────────────────────┘                 │  backup: 3 respaldos → ./backups (fuera)      │
                                               └───────────────────────────────────────────────┘
-                                                 red interna: solo Nginx publica un puerto
+                                       red interna: solo Nginx publica puertos (443 web, 80 estaciones)
 ```
 
 ## 2. Despliegue
 
 Definido en [compose.yaml](../compose.yaml):
 
-- **web** (Nginx): único punto de entrada. Sirve el frontend y redirige `/api` y `/docs` a la API.
-  Añade cabeceras de seguridad (CSP, `X-Frame-Options`, `nosniff`). Configuración en
+- **web** (Nginx): único punto de entrada (también reenvía el WebSocket de avisos en tiempo real). Sirve el frontend y redirige `/api` y `/docs` a la API por
+  **HTTPS (443)**, con un certificado propio de la institución
+  ([generar-certificado.sh](../deployment/scripts/generar-certificado.sh), sin Internet). El puerto **80**
+  queda solo para las estaciones ESP32 (`/api/v1/iot/`) y redirige los navegadores a HTTPS. Añade
+  cabeceras de seguridad (CSP, `X-Frame-Options`, `nosniff`, `Permissions-Policy`). Configuración en
   [deployment/nginx/default.conf](../deployment/nginx/default.conf).
 - **api** (FastAPI): no publica puertos. Lee la configuración de variables de entorno (`.env`,
   fuera del control de versiones; los nombres están en `.env.example`).
 - **db** (PostgreSQL): no publica puertos; datos en un volumen persistente.
-- **backup**: respaldo diario con `pg_dump` en `./backups`, fuera del contenedor de la base, con
-  retención de 30 días. Scripts de restauración y de prueba de restauración en
+- **backup**: respaldos automáticos con `pg_dump` en `./backups`, fuera del contenedor de la base. Son
+  tres archivos con frecuencias propias (lecturas cada 6 h, sistema cada 12 h, usuarios y administración
+  cada 24 h) que el administrador ajusta en **Administración → Respaldos**, junto con la compresión de los
+  antiguos y su eliminación. El servicio lee esa configuración cada minuto
+  ([backup-loop.sh](../deployment/scripts/backup-loop.sh)) y registra cada ejecución en `backup_runs`.
+  Restauración de los tres por etapas y prueba de restauración en
   [deployment/scripts/](../deployment/scripts/).
 
 Todos los servicios usan `restart: unless-stopped` y vuelven a iniciar tras un reinicio del
-servidor. Para desarrollo, `./iniciar.sh` levanta la API y el frontend (Vite) sin Docker.
+servidor. Para desarrollo, `./iniciar.sh` levanta la API y el frontend (Vite) sin Docker;
+`./iniciar_red.sh` además los publica en la red (para los ESP32) y ejecuta el servicio de respaldo.
 
 ## 3. Backend: monolito modular en tres capas
 
@@ -199,7 +207,8 @@ sensores ──▶ lectura con message_id (UUID) ──▶ /pending.jsonl en Lit
   límite por usuario y por IP, y la respuesta no revela si el usuario existe.
 - **Auditoría** de las operaciones relevantes (quién, qué, cuándo, desde qué IP), sin registrar
   contraseñas, tokens ni credenciales.
-- **Red**: PostgreSQL y la API no son accesibles desde los equipos de usuarios; solo Nginx.
+- **Red**: PostgreSQL y la API no son accesibles desde los equipos de usuarios; solo Nginx, por HTTPS.
+  El servidor debe tener IP fija: las estaciones envían a una dirección fija.
 
 ## 8. Procesos que involucran varios roles
 

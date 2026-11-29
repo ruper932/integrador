@@ -198,7 +198,10 @@ Registro de decisiones tomadas durante la implementación. Cada una puede revisa
   se rechazan sin guardarse.
 - Fechas en UTC con zona horaria obligatoria; las agrupaciones por día/semana/mes usan
   `America/La_Paz`.
-- Un dispositivo se considera desactualizado tras 30 minutos sin comunicación (`DEVICE_STALE_MINUTES`).
+- Un dispositivo pierde la conexión cuando pasan 3 intervalos de envío más 60 s sin comunicarse (con envío
+  cada 30 s, 2,5 min), con `DEVICE_STALE_MINUTES` (30 min) como tope. Antes era un plazo fijo de 30 min y
+  solo Monitoreo lo notaba antes; desde el 2026-11-24 la regla es única
+  (`backend/app/business/rules/connection.py`) y la usan todos los módulos.
 
 ## Inventario
 
@@ -267,4 +270,112 @@ Registro de decisiones tomadas durante la implementación. Cada una puede revisa
   `firmware.primera_instalacion` y `dispositivo.rotar_credencial`.
 - Bootloader, particiones y boot_app0 se versionan en `backend/firmware_base/` (fijos para `espressif32@6.9.0`,
   `esp32dev`, particiones por defecto con dos ranuras OTA).
+
+## Respaldos automáticos por política (2026-11-24)
+
+- Tres respaldos en archivos distintos y con frecuencias propias, porque cambian a ritmos distintos:
+  lecturas (las más voluminosas y frecuentes, cada 6 h), sistema (cada 12 h) y usuarios y administración
+  (cada 24 h). Las tablas de cada uno están en `backup_policies.tables`; «sistema» (`*`) toma todas las
+  demás, así una tabla nueva queda respaldada sin cambiar nada.
+- El administrador ajusta frecuencia, «comprimir después de» y «eliminar después de» (o conservar siempre)
+  desde el panel; los cambios se auditan. La configuración vive en la base y no en variables de entorno,
+  para poder cambiarla sin reiniciar el servidor.
+- Los archivos los genera el servicio `backup` (imagen `postgres:16`, mismo `pg_dump` que la base) y no la
+  API, que no tiene cliente de PostgreSQL. Los recientes quedan sin comprimir (restauración rápida); los
+  antiguos se comprimen con gzip (≈ 65–75 % menos espacio en las pruebas).
+- Como las tablas de un respaldo referencian a las de otro, los tres se restauran juntos y por etapas
+  (`restore-sets.sh`): estructura, datos, claves primarias e índices, y al final las claves foráneas.
+- Ningún respaldo incluye `.env` ni claves: solo datos de la base.
+
+## Firmware: lector propio del DHT (2026-11-19)
+
+- La biblioteca de Adafruit lee el DHT con las interrupciones desactivadas y sin límite de tiempo real:
+  con el sensor ausente o mal conectado, el vigilante del ESP32 lo reiniciaba en bucle. Se reemplazó por
+  un lector propio (`firmware/src/dht_sensor.cpp`) con límite por pulso; un fallo solo deja `null`.
+- El formato DHT11 o DHT22 se reconoce por el contenido: el sensor instalado, vendido como DHT11,
+  responde en formato DHT22.
+
+## Avisos en tiempo real por WebSocket (2026-11-25)
+
+- Solo para el estado de estaciones, sensores y mediciones (`/api/v1/ws/estaciones`). Usa el soporte de
+  WebSocket de FastAPI/Uvicorn (`websockets`, ya incluido en `uvicorn[standard]`): ninguna dependencia nueva.
+- Sin intermediarios (Redis, MQTT…): cada proceso de la API compara cada 2 s, mientras tenga navegadores
+  conectados, una huella del estado (estado y conexión de cada estación, estado de cada sensor y última
+  lectura). Funciona igual con varios procesos (`--workers 2`) y detecta la pérdida de conexión, que no
+  tiene ningún evento: es el paso del tiempo sin mediciones.
+- El mensaje solo dice qué cambió (`{"tipo": "cambio", "temas": [...]}`); el navegador vuelve a pedir esos
+  datos por la API REST. Así no se duplican permisos ni se envían datos por el WebSocket. Requiere sesión
+  válida y permiso de ver estaciones o mediciones.
+- Respaldo: si el WebSocket se corta, el navegador se reconecta (1 s → 30 s) y las pantallas siguen con su
+  refresco de 30 s.
+
+## Reconexión en 3 intentos y alarma automática (2026-11-25)
+
+- La regla de conexión pasó de «3 intervalos + 60 s» (con envío cada 60 s, 4 min viéndose «en línea») a:
+  intervalo + 10 s → «Reconectando» en 3 intentos de 15 s → «Sin conexión». Con envío cada 5/30/60 s se
+  declara sin conexión a los 60/85/115 s.
+- Al quedar sin conexión se abre una incidencia de prioridad alta (muestra la alarma) con todos los datos
+  de la estación. Antes se abría recién a las 6 h; esa ventana se mantiene solo para estaciones que nunca
+  se comunicaron (recién instaladas) y para reabrir un reporte finalizado si la estación sigue caída.
+- La revisión de estaciones sin conexión corre cada 15 s (aparte de la de lecturas anómalas, cada 15 min).
+- Las pantallas ya no calculan la conexión: muestran `connection` y `reconnect_attempt` del servidor.
+- Firmware 0.3.5: el ESP32 reintenta el Wi-Fi cada 15 s (antes 30 s) y muestra el número de intento.
+
+## Modelo de volumen con el clima real de Titicachi (2026-11-26)
+
+- Confirmado por el usuario: horizonte D+1 (volumen de mañana con los datos al cierre de hoy) y variables
+  de la estación (temperatura, humedad, presión, volumen y estacionalidad; sin viento ni niebla).
+- Datos: NASA POWER horario 2015–2025 para Titicachi (−15,508°, −68,825°), fuente oficial y sin registro.
+  ERA5-Land (Copernicus) queda como alternativa de mejor resolución, pero exige una cuenta.
+- Como no hay volumen medido, el objetivo es la estimación física η · LWC · viento · área (≈ 1,8 L/m²/día,
+  dentro de lo medido en atrapanieblas andinos). El modelo es provisional y se reentrena con el volumen real.
+- Detalle y métricas: [modelo_titicachi.md](modelo_titicachi.md).
+
+## Historial de predicciones (2026-11-26)
+
+- Las predicciones se guardan (`ml_models`, `predictions`) con lo que exige AGENTS.md: fecha, variables usadas,
+  resultado, versión del modelo y estado; además el origen (automática, solicitada o retrospectiva).
+- Una por estación, día y versión: pedirla de nuevo devuelve la misma. Se registran todas las estaciones activas.
+- Las retrospectivas usan solo lecturas anteriores al día predicho, para que el historial no tenga datos futuros.
+- El error se calcula al terminar el día predicho (estimado − real); el resumen da error medio y tendencia.
+- El rol docente recibe `predicciones.consultar` (AGENTS.md: director o docente consultan predicciones).
+
+## Variables faltantes con la climatología y reporte de predicciones (2026-11-26)
+
+- Pedido del usuario: mostrar la predicción ya, completando con el dataset elegido lo que falte.
+- Lo que una estación no midió se toma de la climatología de Titicachi (media de NASA POWER 2015–2025 por día
+  del año), guardada en el artefacto del modelo: funciona sin Internet y no usa datos futuros. Cada predicción
+  guarda qué variables se completaron (`predictions.filled`, migración `9e4f6a3b7c25`) y la pantalla lo indica.
+- La estimación en vivo lista todas las estaciones activas (antes, solo las conectadas en los últimos minutos):
+  usa los datos hasta el cierre de ayer, así que no depende de la conexión de este momento.
+- Nuevo reporte `predicciones` (módulo «Estimación de volumen»), exportable desde el historial con el periodo
+  y la estación elegidos.
+
+## CRISP-DM, análisis exploratorio y figuras del informe (2026-11-26)
+
+- El desarrollo del modelo se documenta con las seis fases de CRISP-DM (`docs/aporte_ingenieril.md`,
+  sección 8), la metodología que el informe ya presenta en el marco teórico (1.10.3).
+- Fase 2 formalizada: `notebooks/titicachi/analisis_exploratorio.py` (calidad, descriptivas, climatología,
+  correlaciones con datos de entrenamiento e importancia por permutación con la prueba).
+- Figuras del informe en `docs/figuras/` (PNG 300 ppp, Arial, 16 cm), generadas por
+  `notebooks/titicachi/graficos_informe.py`. Usa matplotlib, solo para producir figuras del documento: no
+  forma parte del sistema ni de `backend/pyproject.toml`; se ejecuta con el Python del sistema.
+- Normas de formato, APA 7 y redacción del informe reunidas en `docs/normas_documentacion.md`.
+
+## Revisión del sistema y ML (2026-11-28)
+
+- **Compatibilidad con Python 3.12.** La imagen Docker usa 3.12 y el desarrollo una versión más nueva, que
+  evalúa las anotaciones de forma diferida. Un método llamado `list` tapaba `list[...]` en 3.12 y la API no
+  arrancaba. Los módulos afectados usan `from __future__ import annotations`; una prueba analiza el código
+  para que el patrón no vuelva.
+- **WebSocket:** revalida la sesión cada 30 s y compara la cabecera `Origin` con el equipo (sin el puerto,
+  porque Nginx reenvía `Host` sin él). Sigue sin transportar datos: solo avisa qué cambió.
+- **Fechas de medición:** se rechazan las anteriores a 2024 (reloj sin sincronizar). No hay un límite de
+  antigüedad reciente, porque una estación sin red reenvía su cola días después.
+- **Exportaciones:** ningún texto se exporta como fórmula (CSV con apóstrofo delante según OWASP; Excel con
+  celdas de texto).
+- **Tareas periódicas con varios procesos:** el registro de predicciones usa un bloqueo de PostgreSQL
+  (`pg_advisory_xact_lock`), igual que las incidencias automáticas.
+- **Límites de fecha:** mantenimiento directo hasta 365 días atrás; predicciones retrospectivas hasta
+  366 días (más atrás todo saldría de la climatología).
 

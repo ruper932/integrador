@@ -1,0 +1,4 @@
+modelo,mae_l_dia,rmse_l_dia,r2
+HistGradientBoostingRegressor,36.922,50.622,0.403
+Referencia: persistencia,43.257,62.815,0.081
+Referencia: media de 7 días,44.44,59.327,0.18

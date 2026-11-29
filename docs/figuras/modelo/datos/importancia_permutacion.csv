@@ -1,0 +1,13 @@
+variable,codigo,aumento_mae_l_dia,desv_estandar
+Volumen del día,volumen_dia,14.09,0.908
+Temperatura media,temperatura_media,1.875,0.304
+Época del año (seno),dia_anio_sen,1.247,0.292
+Presión media,presion_media,0.971,0.25
+Volumen medio de 7 días,volumen_media_7d,0.936,0.168
+Época del año (coseno),dia_anio_cos,0.803,0.19
+Humedad máxima,humedad_max,0.398,0.117
+Horas con humedad ≥ 95 %,horas_humedad_95,0.261,0.119
+Cambio de presión,presion_cambio,0.211,0.063
+Rango de temperatura,temperatura_rango,0.158,0.033
+Volumen del día anterior,volumen_dia_anterior,0.121,0.183
+Humedad media,humedad_media,0.059,0.079

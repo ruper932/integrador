@@ -1,0 +1,26 @@
+{
+  "fuente": "NASA POWER (Prediction Of Worldwide Energy Resources), API horaria por punto",
+  "url": "https://power.larc.nasa.gov/",
+  "datos_base": "MERRA-2 (meteorología) y SYN1deg (nubosidad)",
+  "cita": "NASA Langley Research Center (LaRC) POWER Project, funded through the NASA Earth Science Directorate Applied Science Program.",
+  "lugar": "Titicachi, municipio de Chuma, provincia Muñecas, La Paz, Bolivia",
+  "latitud": -15.5082,
+  "longitud": -68.8251,
+  "elevacion_celda_m": 3245,
+  "periodo": [
+    "2015-01-01",
+    "2025-12-31"
+  ],
+  "zona_horaria": "UTC",
+  "variables": {
+    "T2M": "temperatura a 2 m (°C)",
+    "RH2M": "humedad relativa a 2 m (%)",
+    "T2MDEW": "punto de rocío a 2 m (°C)",
+    "PS": "presión en superficie (kPa)",
+    "WS10M": "velocidad del viento a 10 m (m/s)",
+    "WD10M": "dirección del viento a 10 m (°)",
+    "PRECTOTCORR": "precipitación corregida (mm/h)",
+    "CLOUD_AMT": "nubosidad total (%)"
+  },
+  "descargado": "2026-11-26T09:20:45+00:00"
+}

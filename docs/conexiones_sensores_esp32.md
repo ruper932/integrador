@@ -91,8 +91,19 @@ ECHO ──[ R1 = 1 kΩ ]──┬── GPIO 19
 | BME280 | −40 a 85 °C · 0 a 100 % HR · 300 a 1100 hPa | ±1 °C · ±3 % HR · ±1 hPa | |
 | DHT11 | 0 a 50 °C · 20 a 90 % HR | ±2 °C · ±5 % HR | **No distingue niebla:** por encima de ~90 % se satura. Lee como máximo una vez por segundo. |
 
-Si se reemplaza el DHT11 por un **DHT22**, que tiene rango completo y es más preciso, se compila con
-`-DDHT_TYPE=DHT22`. Las conexiones son las mismas.
+Si se reemplaza el DHT11 por un **DHT22**, que tiene rango completo y es más preciso, no hace falta
+cambiar nada: el firmware reconoce el formato por el contenido (el sensor instalado en el prototipo,
+vendido como DHT11, ya responde en formato DHT22). Las conexiones son las mismas.
+
+**Revisar el cableado:** con el monitor serie abierto (115200 baudios), el comando `sensores` muestra
+qué direcciones I²C responden y si el DHT contesta, por ejemplo:
+
+```text
+[DIAG] I2C (SDA 27, SCL 26), direcciones que responden: 0x76
+[DIAG] DHT (GPIO 25): línea en reposo ALTA (bien); lectura correcta: 27.1 C, 35 %
+```
+
+Un sensor que no responde nunca detiene ni reinicia la estación: su lectura se envía como `null`.
 
 ---
 

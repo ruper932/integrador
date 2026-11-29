@@ -36,6 +36,9 @@ Para conectar estaciones ESP32 reales (o abrir el sistema desde otras computador
 primera instalación de las estaciones. El acceso USB del navegador solo funciona en `http://localhost:5173`
 (o por HTTPS).
 
+`iniciar_red.sh` también ejecuta el servicio de respaldo sobre la base de desarrollo (archivos en
+`backups_desarrollo/`, excluida de git), así el módulo de respaldos funciona igual que en el servidor.
+
 Para cargar datos de demostración (usuarios de cada rol, estaciones, 30 días de lecturas
 simuladas, inventario y mantenimientos):
 
@@ -107,10 +110,20 @@ docker compose exec api python -m app.cli create-admin --username admin
   confiable). HTTPS es necesario para la primera instalación del ESP32 desde el navegador.
 - Los servicios usan `restart: unless-stopped` y vuelven a iniciar tras un reinicio del servidor
   (con Docker habilitado al arranque).
-- El servicio `backup` genera un respaldo diario en `./backups` (fuera del contenedor de la base)
-  y conserva 30 días.
-- Probar la restauración periódicamente: `deployment/scripts/test-restore.sh`.
-- Restaurar: `deployment/scripts/restore.sh backups/<archivo>.dump`.
+- **Respaldos automáticos** (servicio `backup`, en `./backups`, fuera del contenedor de la base): tres
+  archivos distintos, cada uno con su frecuencia, que se configuran en **Administración → Respaldos**:
+
+  | Respaldo | Contenido | Por defecto |
+  |---|---|---|
+  | `lecturas` | Mediciones de las estaciones y sus lotes | cada 6 h |
+  | `sistema` | Atrapanieblas, estaciones, inventario, mantenimiento, incidencias, firmware, configuración | cada 12 h |
+  | `usuarios` | Usuarios, roles y permisos, perfiles, sesiones, recuperaciones, auditoría | cada 24 h |
+
+  Los recientes quedan sin comprimir (restauración rápida); los que superan «comprimir después de»
+  (7 días) se comprimen con gzip para ahorrar espacio, y los que superan «eliminar después de» (90/180
+  días; vacío = conservar siempre) se borran. Desde la misma pantalla: «Respaldar ahora» e historial.
+- Restaurar los tres respaldos más recientes: `deployment/scripts/restore.sh` (pide confirmación y
+  detiene la API); probar la restauración en una base temporal: `deployment/scripts/test-restore.sh`.
 - Dé al servidor una **IP fija** (o una reserva en el router): las estaciones envían a una dirección fija.
 - Datos que la primera instalación precarga en cada estación (en `.env`): `STATION_WIFI_SSID`,
   `STATION_WIFI_PASSWORD` (solo se envía al ESP32, nunca se muestra), `STATION_API_URL` y
@@ -118,10 +131,20 @@ docker compose exec api python -m app.cli create-admin --username admin
 
 ## Conexión de las estaciones
 
-Una estación se considera **sin conexión** cuando pasan 3 intervalos de envío más 60 s sin comunicarse
-(con envío cada 30 s, 2,5 minutos), con `DEVICE_STALE_MINUTES` como tope. La regla es única
+Si una estación no envía en su intervalo (más 10 s de margen), pasa a **«Reconectando (1/3, 2/3, 3/3)»**:
+el sistema la espera en 3 intentos de 15 s (el ESP32 reintenta el Wi-Fi al mismo ritmo). Si no vuelve,
+queda **«Sin conexión»** con su **última conexión** a la vista y se abre automáticamente una **incidencia
+de prioridad alta** (con su alarma) que trae todos los datos de la estación: última conexión, intervalo,
+atrapanieblas, ubicación, firmware y la última lectura de cada sensor. Con envío cada 30 s se declara sin
+conexión a los 85 s. `DEVICE_STALE_MINUTES` es el tope. La regla es única
 (`backend/app/business/rules/connection.py`) y la usan Monitoreo, Dispositivos, el resumen del menú
-lateral, el Dashboard, Atrapanieblas y los reportes, que se refrescan cada 30 s.
+lateral, el Dashboard, Atrapanieblas y los reportes.
+
+Los cambios llegan **en tiempo real** por WebSocket (`/api/v1/ws/estaciones`): una medición nueva, una
+estación que se conecta o pierde la conexión, o un sensor que cambia de estado se ven en todas las
+pantallas en unos 2 segundos, sin recargar. El WebSocket solo avisa qué cambió; los datos se piden por la
+API REST con los permisos de siempre. Si se corta, se reconecta solo, y cada pantalla se sigue refrescando
+cada 30 s como respaldo.
 
 ## Reportes
 

@@ -1,0 +1,13 @@
+variable,codigo,pearson,spearman,n
+Volumen del día,volumen_dia,0.527,0.579,2922
+Volumen medio de 7 días,volumen_media_7d,0.445,0.448,2919
+Humedad media,humedad_media,0.369,0.425,2922
+Época del año (coseno),dia_anio_cos,0.353,0.361,2922
+Horas con humedad ≥ 95 %,horas_humedad_95,0.347,0.394,2922
+Rango de temperatura,temperatura_rango,-0.325,-0.353,2922
+Volumen del día anterior,volumen_dia_anterior,0.299,0.328,2921
+Temperatura media,temperatura_media,0.295,0.34,2922
+Presión media,presion_media,-0.257,-0.281,2922
+Humedad máxima,humedad_max,0.242,0.332,2922
+Época del año (seno),dia_anio_sen,0.241,0.261,2922
+Cambio de presión,presion_cambio,-0.008,-0.025,2922

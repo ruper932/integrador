@@ -1,0 +1,445 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maqueta del atrapanieblas con IoT — CEA Ildefonso de las Muñecas</title>
+<style>
+  :root {
+    --bosque: #2b4d3b; --salvia: #6e9b7b; --salvia-clara: #b9d2c2; --arena: #e7d7c7; --crema: #fbf7f1;
+    --tinta: #2b4d3b; --tenue: #55675c; --borde: #e3d8cb; --tarjeta: #ffffff;
+    --ok: #2c6a4c; --ok-suave: #dff3e8; --aviso: #7a5710; --aviso-suave: #fbf0d6;
+    --alerta: #a23a3a; --alerta-suave: #fbe3e3; --agua: #4f86c6; --agua-clara: #cfe1f5; --arcilla: #a3561c;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--crema); color: var(--tinta);
+    font: 15px/1.5 ui-sans-serif, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  .pagina { max-width: 1280px; margin: 0 auto; padding: 20px 20px 40px; }
+  header { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: end; justify-content: space-between; margin-bottom: 16px; }
+  h1 { margin: 0; font-size: clamp(1.35rem, 2.6vw, 1.9rem); letter-spacing: -0.01em; }
+  header p { margin: 4px 0 0; color: var(--tenue); max-width: 70ch; }
+  .lugar { color: var(--tenue); font-size: 0.85rem; text-align: right; }
+  .grilla { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+  @media (max-width: 960px) { .grilla { grid-template-columns: 1fr; } .lugar { text-align: left; } }
+  .tarjeta { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 12px; padding: 14px 16px; }
+  .escena { padding: 0; overflow: hidden; }
+  svg { display: block; width: 100%; height: auto; }
+  .pie-escena { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 10px 14px; border-top: 1px solid var(--borde); font-size: 0.85rem; color: var(--tenue); }
+  h2 { font-size: 1rem; margin: 0 0 10px; }
+  .botones { display: flex; flex-wrap: wrap; gap: 8px; }
+  button {
+    font: inherit; font-size: 0.9rem; border-radius: 6px; padding: 7px 12px; cursor: pointer;
+    border: 1px solid #869489; background: #fff; color: var(--tinta);
+  }
+  button.principal { background: var(--bosque); color: var(--crema); border-color: var(--bosque); }
+  button[aria-pressed="true"] { background: var(--salvia-clara); border-color: var(--salvia); }
+  button:focus-visible, .comp:focus-visible { outline: 3px solid var(--arcilla); outline-offset: 2px; }
+  select { font: inherit; font-size: 0.85rem; border: 1px solid #869489; border-radius: 6px; padding: 4px 6px; background: #fff; color: var(--tinta); }
+  .estado { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 0.85rem; padding: 3px 10px; border-radius: 999px; }
+  .estado::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .estado.ok { background: var(--ok-suave); color: var(--ok); }
+  .estado.aviso { background: var(--aviso-suave); color: var(--aviso); }
+  .estado.alerta { background: var(--alerta-suave); color: var(--alerta); }
+  .lecturas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; }
+  .lecturas div { background: #f7f2ea; border-radius: 8px; padding: 8px 10px; }
+  .lecturas dt { font-size: 0.75rem; color: var(--tenue); }
+  .lecturas dd { margin: 0; font-size: 1.15rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .lecturas code { font-size: 0.7rem; color: var(--tenue); }
+  .detalle { margin-top: 12px; font-size: 0.82rem; color: var(--tenue); }
+  .info h3 { margin: 0 0 4px; font-size: 1rem; }
+  .info p { margin: 6px 0; }
+  .info .dato { display: flex; gap: 8px; font-size: 0.85rem; }
+  .info .dato b { min-width: 72px; color: var(--tenue); font-weight: 500; }
+  .alarma { display: none; margin-top: 12px; border: 1px solid #e7b9b9; background: var(--alerta-suave); color: var(--alerta); border-radius: 10px; padding: 10px 12px; font-size: 0.88rem; }
+  .alarma.visible { display: block; }
+  .alarma strong { display: block; }
+  .flujo { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 16px; }
+  @media (max-width: 760px) { .flujo { grid-template-columns: 1fr 1fr; } }
+  .flujo div { border: 1px solid var(--borde); background: #fff; border-radius: 10px; padding: 10px; font-size: 0.82rem; }
+  .flujo b { display: block; font-size: 0.78rem; color: var(--arcilla); }
+  section.materiales { margin-top: 16px; }
+  .tabla { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--borde); vertical-align: top; }
+  th { font-size: 0.75rem; color: var(--tenue); font-weight: 600; }
+  tr.grupo td { background: #f3ece2; font-weight: 650; color: var(--bosque); }
+  td.cant { text-align: center; font-variant-numeric: tabular-nums; }
+  .nota { font-size: 0.8rem; color: var(--tenue); margin-top: 8px; }
+  /* Escena */
+  .comp { cursor: pointer; }
+  .comp:hover .marca, .comp:focus .marca, .comp.activo .marca { stroke: var(--arcilla); stroke-width: 3; }
+  .etiqueta { font-size: 13px; font-weight: 600; fill: var(--bosque); paint-order: stroke; stroke: rgba(251,247,241,.85); stroke-width: 4px; }
+  .niebla ellipse { fill: #fff; }
+  .niebla { transition: opacity 1.5s ease; }
+  @keyframes deriva { from { transform: translateX(-140px); } to { transform: translateX(140px); } }
+  .niebla g { animation: deriva 14s ease-in-out infinite alternate; }
+  .niebla g:nth-child(2) { animation-duration: 19s; animation-delay: -6s; }
+  .niebla g:nth-child(3) { animation-duration: 23s; animation-delay: -11s; }
+  @keyframes gota { from { transform: translateY(0); opacity: 1; } to { transform: translateY(46px); opacity: 0; } }
+  .gotas circle { animation: gota 1.3s linear infinite; }
+  .gotas circle:nth-child(2) { animation-delay: .4s; } .gotas circle:nth-child(3) { animation-delay: .8s; }
+  .gotas circle:nth-child(4) { animation-delay: .2s; } .gotas circle:nth-child(5) { animation-delay: 1s; }
+  @keyframes onda { from { opacity: .9; transform: scale(.4); } to { opacity: 0; transform: scale(1.4); } }
+  .ondas path { transform-box: fill-box; transform-origin: left center; }
+  .enviando .ondas path { animation: onda 1.2s ease-out 1; }
+  .enviando .ondas path:nth-child(2) { animation-delay: .15s; } .enviando .ondas path:nth-child(3) { animation-delay: .3s; }
+  @media (prefers-reduced-motion: reduce) { .niebla g, .gotas circle, .enviando .ondas path { animation: none; } }
+</style>
+</head>
+<body>
+<div class="pagina">
+  <header>
+    <div>
+      <h1>Atrapanieblas con monitoreo IoT</h1>
+      <p>Maqueta del prototipo: la malla capta la niebla, el agua baja por la canaleta al pluviómetro y al tanque, y la
+        estación ESP32 envía las mediciones por Wi-Fi al servidor local. Toque cada componente para ver qué hace.</p>
+    </div>
+    <div class="lugar">CEA “Ildefonso de las Muñecas”<br>Titicachi, Chuma, La Paz · ~3 280 m</div>
+  </header>
+
+  <div class="grilla">
+    <div class="tarjeta escena">
+      <svg viewBox="0 0 900 520" role="img" aria-labelledby="titulo-escena">
+        <title id="titulo-escena">Esquema de la maqueta: atrapanieblas, pluviómetro, tanque, estación ESP32 y servidor local</title>
+        <defs>
+          <linearGradient id="cielo" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#dfe9e4"/><stop offset="1" stop-color="#f6f1e9"/>
+          </linearGradient>
+          <pattern id="malla" width="8" height="8" patternUnits="userSpaceOnUse">
+            <path d="M0 8 L8 0 M-2 2 L2 -2 M6 10 L10 6" stroke="#2b4d3b" stroke-width="0.9" opacity=".55"/>
+            <path d="M0 0 L8 8" stroke="#2b4d3b" stroke-width="0.6" opacity=".35"/>
+          </pattern>
+          <filter id="difuso" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="14"/></filter>
+          <clipPath id="tanque-recorte"><rect x="544" y="352" width="116" height="118" rx="4"/></clipPath>
+        </defs>
+
+        <!-- Paisaje -->
+        <rect width="900" height="520" fill="url(#cielo)"/>
+        <path d="M0 300 L120 210 L230 250 L360 170 L470 230 L600 160 L760 240 L900 200 L900 520 L0 520 Z" fill="#c9dccf"/>
+        <path d="M0 380 L160 330 L330 360 L520 320 L700 350 L900 320 L900 520 L0 520 Z" fill="#a9c6b3"/>
+        <rect y="470" width="900" height="50" fill="#8fb39b"/>
+
+        <!-- Niebla -->
+        <g class="niebla" id="niebla" opacity=".75" filter="url(#difuso)">
+          <g><ellipse cx="220" cy="190" rx="190" ry="38"/><ellipse cx="560" cy="230" rx="160" ry="30"/></g>
+          <g><ellipse cx="380" cy="150" rx="210" ry="34"/><ellipse cx="760" cy="180" rx="150" ry="28"/></g>
+          <g><ellipse cx="120" cy="250" rx="160" ry="30"/><ellipse cx="470" cy="270" rx="200" ry="26"/></g>
+        </g>
+
+        <!-- Atrapanieblas -->
+        <g class="comp" id="c-malla" tabindex="0" role="button" aria-label="Malla raschel del atrapanieblas">
+          <rect x="146" y="110" width="10" height="360" fill="#6b5a48"/>
+          <rect x="420" y="110" width="10" height="360" fill="#6b5a48"/>
+          <rect class="marca" x="156" y="120" width="264" height="150" fill="url(#malla)" stroke="#2b4d3b" stroke-width="2"/>
+          <rect x="156" y="120" width="264" height="150" fill="#2b4d3b" opacity=".06"/>
+          <text class="etiqueta" x="288" y="105" text-anchor="middle">Malla raschel</text>
+        </g>
+        <g class="gotas" id="gotas" fill="var(--agua)">
+          <circle cx="190" cy="262" r="3"/><circle cx="240" cy="262" r="3"/><circle cx="290" cy="262" r="3"/>
+          <circle cx="340" cy="262" r="3"/><circle cx="390" cy="262" r="3"/>
+        </g>
+        <g class="comp" id="c-canaleta" tabindex="0" role="button" aria-label="Canaleta y tubería">
+          <path class="marca" d="M150 300 L426 300 L426 314 Q288 324 150 314 Z" fill="#d6dde3" stroke="#6f7d86" stroke-width="2"/>
+          <path d="M424 308 L470 308 L470 352" fill="none" stroke="#6f7d86" stroke-width="7" stroke-linecap="round"/>
+          <path d="M424 308 L470 308 L470 352" fill="none" stroke="var(--agua)" stroke-width="3" stroke-linecap="round" id="agua-tubo" opacity=".9"/>
+          <text class="etiqueta" x="288" y="342" text-anchor="middle">Canaleta</text>
+        </g>
+
+        <!-- Pluviómetro de balancín -->
+        <g class="comp" id="c-pluvio" tabindex="0" role="button" aria-label="Pluviómetro de balancín, mide el volumen captado">
+          <path class="marca" d="M446 352 L494 352 L478 378 L462 378 Z" fill="#e9eef1" stroke="#5c6b74" stroke-width="2"/>
+          <rect x="448" y="378" width="44" height="44" rx="4" fill="#f4f6f7" stroke="#5c6b74" stroke-width="2"/>
+          <g id="balancin" style="transform-origin: 470px 402px; transition: transform .25s">
+            <path d="M452 398 L488 406" stroke="#2b4d3b" stroke-width="4" stroke-linecap="round"/>
+          </g>
+          <path d="M492 414 L544 414" stroke="var(--agua)" stroke-width="3" opacity=".8"/>
+          <text class="etiqueta" x="470" y="442" text-anchor="middle">Pluviómetro</text>
+        </g>
+
+        <!-- Tanque con sensor ultrasónico -->
+        <g class="comp" id="c-tanque" tabindex="0" role="button" aria-label="Tanque de almacenamiento">
+          <rect class="marca" x="540" y="348" width="124" height="126" rx="6" fill="#f2f6f9" stroke="#5c6b74" stroke-width="2"/>
+          <g clip-path="url(#tanque-recorte)">
+            <rect id="agua-tanque" x="544" y="430" width="116" height="40" fill="var(--agua)" opacity=".75"/>
+          </g>
+          <text class="etiqueta" x="602" y="496" text-anchor="middle">Tanque</text>
+        </g>
+        <g class="comp" id="c-nivel" tabindex="0" role="button" aria-label="Sensor ultrasónico de nivel">
+          <rect class="marca" x="584" y="334" width="36" height="16" rx="3" fill="#3b4b55" stroke="#3b4b55" stroke-width="1"/>
+          <circle cx="594" cy="342" r="4" fill="#c9d3d9"/><circle cx="610" cy="342" r="4" fill="#c9d3d9"/>
+          <path id="haz" d="M602 352 L602 428" stroke="#a3561c" stroke-width="1.5" stroke-dasharray="4 4" opacity=".7"/>
+          <text class="etiqueta" x="602" y="326" text-anchor="middle">Nivel</text>
+        </g>
+
+        <!-- Estación: panel solar, escudo de radiación, caja con ESP32 -->
+        <rect x="776" y="150" width="8" height="320" fill="#7d8a90"/>
+        <g class="comp" id="c-solar" tabindex="0" role="button" aria-label="Panel solar, batería y regulador">
+          <path class="marca" d="M720 150 L840 120 L850 150 L730 180 Z" fill="#355c7d" stroke="#1f3a52" stroke-width="2"/>
+          <path d="M760 140 L770 170 M800 130 L810 160" stroke="#9cb4c8" stroke-width="1"/>
+          <text class="etiqueta" x="786" y="108" text-anchor="middle">Panel solar</text>
+        </g>
+        <g class="comp" id="c-sensores" tabindex="0" role="button" aria-label="Sensores ambientales en el escudo de radiación">
+          <g class="marca" stroke="#5c6b74" stroke-width="1.5">
+            <ellipse cx="748" cy="214" rx="26" ry="6" fill="#fff"/><ellipse cx="748" cy="226" rx="26" ry="6" fill="#fff"/>
+            <ellipse cx="748" cy="238" rx="26" ry="6" fill="#fff"/><ellipse cx="748" cy="250" rx="26" ry="6" fill="#fff"/>
+          </g>
+          <path d="M774 232 L776 232" stroke="#7d8a90" stroke-width="3"/>
+          <text class="etiqueta" x="700" y="232" text-anchor="end">T · HR · P</text>
+        </g>
+        <g class="comp" id="c-esp32" tabindex="0" role="button" aria-label="Caja con el ESP32">
+          <rect class="marca" x="728" y="286" width="82" height="64" rx="6" fill="#eef1ea" stroke="#5c6b74" stroke-width="2"/>
+          <rect x="744" y="300" width="50" height="30" rx="2" fill="#2b4d3b"/>
+          <text x="769" y="319" text-anchor="middle" font-size="10" font-weight="700" fill="#fbf7f1">ESP32</text>
+          <circle id="led" cx="800" cy="296" r="4" fill="#57a775"/>
+          <path d="M806 288 L822 262" stroke="#5c6b74" stroke-width="2"/>
+          <text class="etiqueta" x="769" y="368" text-anchor="middle">Estación</text>
+        </g>
+        <g id="ondas-wifi" class="ondas-contenedor">
+          <g class="ondas" fill="none" stroke="#a3561c" stroke-width="2.5" stroke-linecap="round" transform="translate(824 258)">
+            <path d="M0 0 q6 -8 0 -16"/><path d="M8 4 q12 -16 0 -32"/><path d="M16 8 q18 -24 0 -48"/>
+          </g>
+        </g>
+        <!-- Cables hacia el ESP32 -->
+        <path d="M492 392 C 600 300, 680 330, 728 320" fill="none" stroke="#7d8a90" stroke-width="1.5" stroke-dasharray="5 4"/>
+        <path d="M620 342 C 660 330, 700 330, 728 330" fill="none" stroke="#7d8a90" stroke-width="1.5" stroke-dasharray="5 4"/>
+
+        <!-- Servidor local -->
+        <g class="comp" id="c-servidor" tabindex="0" role="button" aria-label="Servidor local con el sistema web">
+          <rect class="marca" x="700" y="402" width="150" height="80" rx="6" fill="#ffffff" stroke="#5c6b74" stroke-width="2"/>
+          <rect x="708" y="410" width="134" height="60" rx="3" fill="#fbf7f1"/>
+          <rect x="714" y="416" width="40" height="6" rx="2" fill="#b9d2c2"/>
+          <rect x="714" y="428" width="56" height="16" rx="3" fill="#dff3e8"/>
+          <polyline id="mini-grafico" points="776,462 790,452 804,456 818,444 834,448" fill="none" stroke="#428c5c" stroke-width="2"/>
+          <rect x="690" y="482" width="170" height="6" rx="3" fill="#7d8a90"/>
+          <text class="etiqueta" x="775" y="508" text-anchor="middle">Servidor local</text>
+        </g>
+      </svg>
+      <div class="pie-escena">
+        <span>Valores ilustrativos de la maqueta; el sistema real los recibe del ESP32.</span>
+        <label>Velocidad de la demostración
+          <select id="velocidad" aria-label="Velocidad de la demostración">
+            <option value="1">Tiempo real</option>
+            <option value="5" selected>× 5</option>
+            <option value="15">× 15</option>
+          </select>
+        </label>
+      </div>
+    </div>
+
+    <aside class="grid-lateral" style="display:grid; gap:16px">
+      <div class="tarjeta">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px">
+          <h2 style="margin:0">Estación esp32-03</h2>
+          <span id="estado" class="estado ok" role="status">En línea</span>
+        </div>
+        <dl class="lecturas">
+          <div><dt>Temperatura <code>temp</code></dt><dd id="v-temp">—</dd></div>
+          <div><dt>Humedad <code>hum</code></dt><dd id="v-hum">—</dd></div>
+          <div><dt>Presión <code>pres</code></dt><dd id="v-pres">—</dd></div>
+          <div><dt>Captado hoy <code>vol</code></dt><dd id="v-vol">—</dd></div>
+          <div style="grid-column: 1 / -1"><dt>Nivel del tanque <code>nivel</code></dt><dd id="v-nivel">—</dd></div>
+        </dl>
+        <p class="detalle" id="ultimo">Último envío: —</p>
+        <div class="botones">
+          <button class="principal" id="b-niebla" aria-pressed="false">Generar niebla</button>
+          <button id="b-wifi" aria-pressed="false">Cortar Wi-Fi</button>
+        </div>
+        <div class="alarma" id="alarma" role="alert">
+          <strong>Incidencia de prioridad alta</strong>
+          <span id="alarma-texto"></span>
+        </div>
+      </div>
+      <div class="tarjeta info" id="info" aria-live="polite">
+        <h3>Toque un componente</h3>
+        <p>La malla, la canaleta, el pluviómetro, el tanque, los sensores, la estación, el panel solar y el servidor
+          muestran aquí su función, el sensor que usan y su conexión.</p>
+      </div>
+    </aside>
+  </div>
+
+  <div class="flujo" aria-label="Recorrido del agua y de los datos">
+    <div><b>1 · Captación</b>La niebla atraviesa la malla; las gotas escurren a la canaleta.</div>
+    <div><b>2 · Medición</b>El pluviómetro cuenta el agua; el ultrasonido mide el nivel del tanque.</div>
+    <div><b>3 · Envío</b>El ESP32 guarda cada lectura y la envía por Wi-Fi a la API local (HTTP/JSON).</div>
+    <div><b>4 · Sistema</b>El servidor valida, guarda y avisa en tiempo real a las pantallas.</div>
+    <div><b>5 · Estimación</b>El modelo de ML estima el volumen de mañana para planificar el riego.</div>
+  </div>
+
+  <section class="tarjeta materiales" aria-labelledby="titulo-materiales">
+    <h2 id="titulo-materiales">Materiales del prototipo</h2>
+    <div class="tabla">
+      <table>
+        <thead><tr><th>Componente</th><th>Especificación</th><th class="cant">Cant.</th><th>Uso</th></tr></thead>
+        <tbody id="bom"></tbody>
+      </table>
+    </div>
+    <p class="nota">Atrapanieblas estándar de 1 m² (Schemenauer y Cereceda) para medir la captación por metro cuadrado;
+      el sistema escala la estimación al área real de cada atrapanieblas. Precios no incluidos.</p>
+  </section>
+</div>
+
+<script>
+  const BOM = [
+    ["Electrónica y sensores"],
+    ["ESP32 DevKit V1", "ESP32-WROOM-32, USB CP2102, Wi-Fi 2,4 GHz", 1, "Controlador de la estación"],
+    ["Sensor BME280", "Módulo I²C 3,3 V (temperatura, humedad, presión); genuino, no BMP280", 1, "temp · hum · pres (GPIO 26/27)"],
+    ["Sensor DHT22 (AM2302)", "Temperatura y humedad 0–100 %", 1, "Respaldo de temp y hum (GPIO 25)"],
+    ["Pluviómetro de balancín", "Interruptor reed, ~0,2 mm por basculada (o caudalímetro YF-S401)", 1, "vol: agua captada (GPIO 32)"],
+    ["Sensor ultrasónico JSN-SR04T", "Impermeable, 25–450 cm, 5 V", 1, "nivel del tanque (GPIO 18/19)"],
+    ["Sensor de gotas FC-37 (opcional)", "Salida analógica", 1, "niebla sobre la malla (GPIO 34)"],
+    ["Resistencias", "10 kΩ (DHT), 1 kΩ y 2 kΩ (divisor del ECHO)", 3, "Pull-up y adaptación 5 V → 3,3 V"],
+    ["Placa perforada, borneras y cable", "Placa 7 × 9 cm, borneras de 2 y 3 vías, cable multipar exterior 10 m", 1, "Conexión de sensores"],
+    ["Energía"],
+    ["Panel solar", "20 W, 12 V", 1, "Alimentación autónoma"],
+    ["Regulador de carga", "PWM 10 A, 12 V", 1, "Carga de la batería"],
+    ["Batería sellada", "12 V, 7 Ah (plomo-ácido o LiFePO₄)", 1, "Funcionamiento nocturno y nublado"],
+    ["Convertidor reductor DC-DC", "12 V → 5 V, 3 A (LM2596)", 1, "Alimentación del ESP32 y sensores"],
+    ["Protección"],
+    ["Caja estanca", "IP65, ~20 × 15 × 10 cm", 1, "ESP32, regulador y convertidor"],
+    ["Escudo de radiación", "Platos apilados (Stevenson tipo) para sensores", 1, "Sensores sin sol ni lluvia directa"],
+    ["Prensaestopas", "PG7 / PG9", 4, "Paso de cables sellado"],
+    ["Atrapanieblas estándar (1 m²)"],
+    ["Malla raschel", "35 % de sombra, doble capa, 1 × 1 m", 1, "Superficie de captación"],
+    ["Marco y postes", "Tubo galvanizado o PVC de 1″, postes de 2 m", 1, "Estructura a 2 m del suelo"],
+    ["Canaleta y tubería", "Canaleta PVC 1 m, manguera ½″, abrazaderas", 1, "Conducción del agua"],
+    ["Tanque", "20 L con tapa (orificio para el sensor de nivel)", 1, "Almacenamiento"],
+    ["Tensores y anclajes", "Cable de acero, tensores, estacas", 4, "Resistencia al viento"],
+    ["Sistema"],
+    ["Servidor local", "PC o mini PC con Docker (o la computadora del laboratorio)", 1, "API, base de datos y sistema web"],
+    ["Router Wi-Fi", "2,4 GHz, cobertura hasta la estación", 1, "Red local sin Internet"],
+  ];
+  const body = document.getElementById('bom');
+  for (const row of BOM) {
+    const tr = document.createElement('tr');
+    if (row.length === 1) {
+      tr.className = 'grupo';
+      tr.innerHTML = '<td colspan="4"></td>';
+      tr.firstChild.textContent = row[0];
+    } else {
+      row.forEach((value, i) => {
+        const td = document.createElement('td');
+        td.textContent = value;
+        if (i === 2) td.className = 'cant';
+        tr.appendChild(td);
+      });
+    }
+    body.appendChild(tr);
+  }
+
+  const INFO = {
+    'c-malla': ['Malla raschel', 'Capta las gotas de la niebla que el viento empuja contra ella; el agua escurre hacia abajo.', [['Material', 'Raschel 35 %, doble capa'], ['Rendimiento', '≈ 1,8 L/m²/día en Titicachi (estimado)']]],
+    'c-canaleta': ['Canaleta y tubería', 'Recibe el agua que escurre de la malla y la lleva al pluviómetro y al tanque.', [['Material', 'PVC + manguera ½″']]],
+    'c-pluvio': ['Pluviómetro de balancín', 'Cada basculada cierra un interruptor reed: el ESP32 cuenta pulsos y los convierte en litros (volumen incremental).', [['Código', 'vol'], ['Pin', 'GPIO 32 (pulsos)'], ['Calibración', 'LITERS_PER_PULSE']]],
+    'c-tanque': ['Tanque de almacenamiento', 'Guarda el agua captada para el riego. Su nivel se mide sin contacto.', [['Capacidad', '20 L (prototipo)']]],
+    'c-nivel': ['Sensor ultrasónico de nivel', 'Mide la distancia hasta el agua; el firmware la convierte en altura de agua en el tanque.', [['Código', 'nivel'], ['Pines', 'TRIG 18 · ECHO 19 (con divisor)'], ['Sensor', 'JSN-SR04T']]],
+    'c-sensores': ['Sensores ambientales', 'Temperatura, humedad y presión: las variables con que el modelo estima el volumen de mañana.', [['Códigos', 'temp · hum · pres'], ['Sensores', 'BME280 (I²C 26/27) + DHT22 (25)'], ['Protección', 'Escudo de radiación']]],
+    'c-esp32': ['Estación ESP32', 'Lee los sensores, guarda cada lectura sin conexión (LittleFS) y la envía a la API local con su propia credencial. Si pierde el Wi-Fi reintenta cada 15 s.', [['Firmware', '0.3.5 (actualización por red)'], ['Envío', 'Cada 5, 30 o 60 s'], ['LED', 'Fijo = comunicación correcta']]],
+    'c-solar': ['Energía solar', 'Panel de 20 W, regulador y batería de 12 V: la estación funciona sin red eléctrica, también de noche.', [['Salida', '5 V para el ESP32 (DC-DC)']]],
+    'c-servidor': ['Servidor local', 'Recibe y valida las mediciones, las guarda en PostgreSQL y las muestra en el sistema web, que se actualiza en tiempo real. Funciona sin Internet.', [['Software', 'FastAPI · React · PostgreSQL'], ['Acceso', 'HTTPS en la red local']]],
+  };
+  const info = document.getElementById('info');
+  let selected = null;
+  function show(id) {
+    if (selected) selected.classList.remove('activo');
+    selected = document.getElementById(id);
+    selected.classList.add('activo');
+    const [title, text, data] = INFO[id];
+    info.innerHTML = '';
+    const h = document.createElement('h3'); h.textContent = title; info.appendChild(h);
+    const p = document.createElement('p'); p.textContent = text; info.appendChild(p);
+    for (const [k, v] of data) {
+      const d = document.createElement('div'); d.className = 'dato';
+      const b = document.createElement('b'); b.textContent = k;
+      const s = document.createElement('span'); s.textContent = v;
+      d.append(b, s); info.appendChild(d);
+    }
+  }
+  for (const id of Object.keys(INFO)) {
+    const el = document.getElementById(id);
+    el.addEventListener('click', () => show(id));
+    el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); show(id); } });
+  }
+
+  // --- Simulación ilustrativa ----------------------------------------------------------
+  const SEND_S = 5, GRACE_S = 10, ATTEMPT_S = 15, ATTEMPTS = 3;
+  const fmt = (v, d) => v.toLocaleString('es-BO', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const hora = (t) => new Date(t).toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const state = { fog: false, wifi: true, temp: 11.2, hum: 81, pres: 693.4, vol: 0, level: 35, lastSeen: Date.now(), sinceSend: 0, simTime: Date.now(), alarm: false };
+  const $ = (id) => document.getElementById(id);
+  const niebla = $('niebla'), gotas = $('gotas'), escena = document.querySelector('svg');
+
+  $('b-niebla').addEventListener('click', (e) => { state.fog = !state.fog; e.currentTarget.setAttribute('aria-pressed', state.fog); e.currentTarget.textContent = state.fog ? 'Detener niebla' : 'Generar niebla'; });
+  $('b-wifi').addEventListener('click', (e) => {
+    state.wifi = !state.wifi;
+    e.currentTarget.setAttribute('aria-pressed', !state.wifi);
+    e.currentTarget.textContent = state.wifi ? 'Cortar Wi-Fi' : 'Restablecer Wi-Fi';
+  });
+
+  function connection(now) {
+    const late = (now - state.lastSeen) / 1000 - (SEND_S + GRACE_S);
+    if (late <= 0) return ['ok', 'En línea'];
+    const attempt = Math.ceil(late / ATTEMPT_S);
+    if (attempt <= ATTEMPTS) return ['aviso', `Reconectando (${attempt}/${ATTEMPTS})`];
+    return ['alerta', 'Sin conexión'];
+  }
+
+  function tick() {
+    const speed = Number($('velocidad').value);
+    const dt = speed; // segundos simulados por cada segundo real
+    state.simTime += dt * 1000;
+    const targetHum = state.fog ? 99 : 81;
+    state.hum += (targetHum - state.hum) * 0.08 * dt + (Math.random() - 0.5) * 0.2;
+    state.hum = Math.min(100, Math.max(60, state.hum));
+    state.temp += ((state.fog ? 9.6 : 11.2) - state.temp) * 0.04 * dt + (Math.random() - 0.5) * 0.03;
+    state.pres += (Math.random() - 0.5) * 0.04;
+    const rate = state.fog ? Math.max(0, (state.hum - 95) / 5) * 0.0045 : 0; // L/s en la maqueta de 1 m²
+    const liters = rate * dt;
+    state.vol += liters;
+    state.level = Math.min(95, state.level + liters * 5);
+
+    niebla.setAttribute('opacity', state.fog ? 0.95 : 0.25);
+    gotas.style.display = state.fog && state.hum > 95 ? '' : 'none';
+    $('agua-tubo').setAttribute('opacity', rate > 0 ? 0.9 : 0.15);
+    if (rate > 0 && Math.random() < 0.5) {
+      const b = $('balancin'); b.style.transform = b.style.transform ? '' : 'rotate(-14deg)';
+    }
+    const h = 116 * state.level / 100;
+    $('agua-tanque').setAttribute('y', 470 - h); $('agua-tanque').setAttribute('height', h);
+    $('haz').setAttribute('d', `M602 352 L602 ${470 - h}`);
+
+    // Envío al servidor cada SEND_S segundos simulados, si hay Wi-Fi.
+    state.sinceSend += dt;
+    if (state.wifi && state.sinceSend >= SEND_S) {
+      state.sinceSend = 0;
+      state.lastSeen = state.simTime;
+      escena.classList.remove('enviando'); void escena.getBoundingClientRect(); escena.classList.add('enviando');
+      $('v-temp').textContent = `${fmt(state.temp, 1)} °C`;
+      $('v-hum').textContent = `${fmt(state.hum, 0)} %`;
+      $('v-pres').textContent = `${fmt(state.pres, 1)} hPa`;
+      $('v-vol').textContent = `${fmt(state.vol, 2)} L`;
+      $('v-nivel').textContent = `${fmt(state.level, 0)} %`;
+      $('mini-grafico').setAttribute('points', [0, 1, 2, 3, 4].map((i) => `${776 + i * 14},${470 - Math.min(26, state.hum / 4 - 2 + (i % 2) * 3)}`).join(' '));
+      if (state.alarm) {
+        state.alarm = false;
+        $('alarma-texto').textContent = ' La estación volvió a comunicarse; la incidencia sigue abierta hasta que mantenimiento la atienda.';
+      }
+    }
+    const [tone, label] = connection(state.simTime);
+    const badge = $('estado'); badge.className = `estado ${tone}`; badge.textContent = label;
+    $('led').setAttribute('fill', tone === 'ok' ? '#57a775' : tone === 'aviso' ? '#d9a23a' : '#c25555');
+    $('ultimo').textContent = tone === 'alerta'
+      ? `Sin conexión · última conexión ${hora(state.lastSeen)}`
+      : `Último envío ${hora(state.lastSeen)} · cada ${SEND_S} s`;
+    if (tone === 'alerta' && !state.alarm) {
+      state.alarm = true;
+      $('alarma').classList.add('visible');
+      $('alarma-texto').textContent = ` Estación esp32-03 sin conexión tras ${ATTEMPTS} intentos de reconexión de ${ATTEMPT_S} s. Última conexión: ${hora(state.lastSeen)}. Última humedad: ${fmt(state.hum, 0)} %.`;
+    }
+  }
+  tick();
+  setInterval(tick, 1000);
+</script>
+</body>
+</html>

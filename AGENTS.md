@@ -125,6 +125,7 @@ Debe existir un único modelo de machine learning para la predicción del volume
 - Nginx: HTTPS en el puerto 443 para el sistema web, con certificado propio de la institución (`deployment/scripts/generar-certificado.sh`, sin Internet); el puerto 80 queda solo para las estaciones ESP32 y redirige los navegadores a HTTPS.
 - Servidor local institucional.
 - PostgreSQL.
+- La imagen de la API usa Python 3.12: el código debe funcionar en 3.12 aunque el desarrollo use una versión más nueva (`tests/test_compatibilidad_python.py`).
 
 ## Arquitectura obligatoria
 
@@ -242,8 +243,9 @@ Reglas:
 - El sistema debe prevenir duplicados mediante un identificador único de mensaje o lote.
 - Si el ESP32 pierde conexión, debe conservar temporalmente las mediciones y reenviarlas al restablecerse la conexión.
 - El dashboard debe mostrar la fecha de la última comunicación y advertir datos desactualizados.
-- Existe una sola regla de conexión para todo el sistema (`backend/app/business/rules/connection.py`): una estación pierde la conexión cuando pasan 3 intervalos de envío (`sample_interval_s`) más 60 s sin comunicarse, con `DEVICE_STALE_MINUTES` como tope. Ningún módulo debe calcular la conexión por su cuenta.
-- Toda pantalla que muestre la conexión de las estaciones debe refrescarse periódicamente (30 s). Toda acción que cambie el estado de una estación o sensor (activar/desactivar, estado final de un mantenimiento o incidencia, intervalo de envío, firmware) debe avisar a los demás módulos con `refreshStations` (`frontend/src/features/devices/api.ts`).
+- Existe una sola regla de conexión para todo el sistema (`backend/app/business/rules/connection.py`): si una estación no envía en su intervalo (`sample_interval_s`) más 10 s, pasa a «Reconectando (n/3)»: 3 intentos de reconexión de 15 s. Tras el tercero queda «Sin conexión» (se muestra su última conexión) y se abre automáticamente una incidencia de prioridad alta con todos los datos de la estación (revisión cada 15 s). `DEVICE_STALE_MINUTES` es el tope. Ningún módulo debe calcular la conexión por su cuenta; las pantallas usan `connection` y `reconnect_attempt` del servidor (`connectionBadge`). El ESP32 reintenta el Wi-Fi cada 15 s.
+- El estado de estaciones, sensores y mediciones se actualiza en tiempo real por WebSocket (`/api/v1/ws/estaciones`): cada proceso de la API compara el estado cada 2 s mientras haya navegadores conectados y solo avisa *qué* cambió (`dispositivos`, `sensores`, `mediciones`); los datos se siguen pidiendo por la API REST con sus permisos. Solo acepta páginas del propio sistema (cabecera `Origin`) y revalida la sesión cada 30 s (cierra con 1008 si ya no es válida). El WebSocket no se usa para nada más.
+- Toda pantalla que muestre la conexión de las estaciones debe refrescarse periódicamente (30 s) como respaldo del WebSocket. Toda acción que cambie el estado de una estación o sensor (activar/desactivar, estado final de un mantenimiento o incidencia, intervalo de envío, firmware) debe avisar a los demás módulos con `refreshStations` (`frontend/src/features/devices/api.ts`).
 - Un sensor ausente o mal conectado no debe detener ni reiniciar el ESP32: su lectura se envía como `null`.
 
 ### 3. Volumen de agua captada
@@ -478,7 +480,8 @@ Reglas:
 - Solo la API debe comunicarse con la base de datos.
 - El servidor debe reiniciar los servicios principales después de un reinicio, cuando la configuración institucional lo permita.
 - Definir respaldos periódicos de PostgreSQL.
-- Probar la restauración de respaldos.
+- Los respaldos son tres archivos con frecuencias propias (`backup_policies`: usuarios y administración, lecturas, sistema), configurables por el administrador (permiso `respaldos.gestionar`); el servicio `backup` (`deployment/scripts/backup-loop.sh`) los genera, comprime los antiguos con gzip, elimina los vencidos y registra cada ejecución en `backup_runs`. Una tabla nueva queda en el respaldo «sistema» salvo que se agregue a otra política.
+- Probar la restauración de respaldos (`deployment/scripts/test-restore.sh`; los tres se restauran juntos por etapas con `restore-sets.sh`).
 - Mantener respaldos fuera del contenedor de la base de datos.
 - Registrar accesos administrativos y cambios de configuración.
 - No exponer credenciales, secretos ni claves en el repositorio.
@@ -510,7 +513,7 @@ Ejemplos de validación:
 - La humedad relativa debe estar entre 0 y 100 por ciento.
 - El volumen captado no debe ser negativo.
 - El nivel del tanque no debe ser negativo.
-- Una fecha futura no debe aceptarse como fecha de medición.
+- Una fecha futura no debe aceptarse como fecha de medición, ni una anterior a 2024 (reloj del ESP32 sin sincronizar).
 - Un dispositivo inactivo no debe aceptar mediciones.
 
 ## Convenciones de API
@@ -556,6 +559,7 @@ PUT    /api/v1/sensors/{id}
 DELETE /api/v1/sensors/{id}
 
 POST   /api/v1/iot/measurements/batch
+WS     /api/v1/ws/estaciones
 GET    /api/v1/measurements
 GET    /api/v1/dashboard/summary
 GET    /api/v1/dashboard/series
@@ -576,6 +580,10 @@ GET    /api/v1/firmware/base/{name}
 GET    /api/v1/firmware/station-defaults
 POST   /api/v1/firmware/first-install
 GET    /api/v1/iot/firmware
+
+GET    /api/v1/admin/backups
+PUT    /api/v1/admin/backups/{code}
+POST   /api/v1/admin/backups/{code}/run
 
 GET    /api/v1/inventory/categories
 POST   /api/v1/inventory/categories

@@ -333,20 +333,20 @@ Lista de tareas realizadas sobre el proyecto, en orden cronológico. Se actualiz
 - [x] Página **Monitoreo en vivo** (`/monitoreo`, permiso `dashboard.consultar`): medidores semicirculares por variable (valor actual, mínimo y máximo de la ventana, banda de niebla ≥ 95 % en la humedad), tendencia, antigüedad de la lectura en segundos, estado En vivo / Retrasada / Sin conexión y un gráfico por variable con promedio y cortes donde faltan lecturas. Ventanas de 15 min, 1 h y 6 h; se actualiza al ritmo del muestreo.
 - [x] Intervalo de muestreo por estación (`devices.sample_interval_s`: 5 «tiempo real», 30 o 60 s; migración `5b1e9c3d2a47`). Se cambia con `PUT /devices/{id}` (permiso `infraestructura.gestionar`, auditado) y viaja en la respuesta de cada lote. Endpoint `GET /dashboard/live`.
 - [x] Firmware 0.3.0: aplica el intervalo recibido y lo guarda en NVS; `sample_s` por serie acepta 5–3600 s.
-- [ ] Instalar el firmware 0.3.0 en la estación (OTA desde «Firmware de estaciones» o USB). La placa de banco necesita compilarse con `-DDHT_TYPE=DHT22`.
+- [x] ~~Instalar el firmware 0.3.0 en la estación~~ — superado: `esp32-03` y `esp32-04` ejecutan la 0.3.4, cuyo lector DHT propio reconoce DHT11 o DHT22 sin recompilar (ya no hace falta `-DDHT_TYPE=DHT22`).
 - [ ] Con «Tiempo real» se guardan 12 lecturas por minuto de cada variable (~52 000 filas/día por estación con 3 variables): usarlo para observar eventos, no de forma permanente, o definir una política de retención.
 
 ### Revisión de seguridad del inicio de sesión
 - [x] Verificado: el token de sesión viaja solo en una cookie HttpOnly + SameSite=Strict (path `/api`), nunca en el cuerpo, otras cabeceras, almacenamiento del navegador ni auditoría; en la base se guarda su HMAC. Mismo mensaje para usuario inexistente, contraseña incorrecta, cuenta bloqueada o inactiva.
 - [x] Corregido: la cuenta bloqueada respondía sin calcular el hash (el tiempo delataba el bloqueo); límite de 20 intentos fallidos por equipo (IP) cada 15 min → 429; el frontend cierra la sesión local ante cualquier 401 (sesión vencida o revocada) y borra los datos en memoria; el formulario valida los mismos largos máximos que la API; Nginx aplica las cabeceras de seguridad también en `/assets` y `/api` (antes se perdían) y marca la API como `no-store`.
-- [ ] Servir el sistema por HTTPS en la red local (certificado de una CA interna) y activar `COOKIE_SECURE=true`: hoy la contraseña y la cookie viajan sin cifrar por el Wi-Fi.
+- [x] Sistema servido por HTTPS en la red local (puerto 443, certificado propio con `generar-certificado.sh`) y `COOKIE_SECURE=true` por defecto en `compose.yaml`. Verificado en Docker (2026-11-28): la cookie sale con `Secure`, `HttpOnly` y `SameSite=Strict`, y el puerto 80 solo atiende a las estaciones.
 
 ### Revisión de validaciones y reglas de negocio por módulo
 - [x] Verificado: la ingesta IoT valida unidad, rango, NaN/infinito, fecha futura, sensor asociado y activo, dispositivo activo y duplicados; el inventario no permite salidas mayores al stock, traza cada movimiento y bloquea periodos cerrados; mantenimiento valida el sensor del dispositivo y descuenta los repuestos; usuarios no deja el sistema sin administradores ni permite autodesactivarse; la recuperación exige verificar la identidad; las reubicaciones bloquean el cambio directo de ubicación.
 - [x] Corregido: los filtros de fecha de todas las consultas exigen zona horaria (series, análisis y exportación de reportes daban 500; el resto la interpretaba de forma ambigua); nombres y apellidos deben tener al menos una letra («   » daba 500, «--» se guardaba), también en el formulario; la unidad de un repuesto con movimientos ya no se puede cambiar; finalizar una incidencia sin indicar el dispositivo conserva el sensor reportado; un atrapanieblas nuevo solo admite orientaciones cardinales (N…NO), igual que la reubicación. Pruebas en `tests/test_validaciones_modulos.py`.
 - [x] Decidido e implementado: el estado final del mantenimiento cambia el del componente atendido (sensor, o dispositivo si no se indicó sensor): «fuera de servicio» → `mantenimiento` (no acepta lecturas), «reemplazado» → `inactivo` (lo reactiva el administrador al instalar la unidad nueva), «operativo» devuelve a `activo` uno que estaba en mantenimiento. Queda en auditoría.
 - [x] Decidido: `/ml/provisional` sigue abierto a cualquier usuario autenticado por ahora (el permiso `predicciones.consultar` se usará con el modelo de producción).
-- [ ] Menor: un mantenimiento acepta fechas muy antiguas (p. ej. 1990); enviar `null` en un campo obligatorio de una edición responde con el mensaje genérico «Los datos no cumplen las restricciones del sistema».
+- [x] Corregido (2026-11-28): un mantenimiento con más de 365 días de antigüedad se rechaza (`fecha_muy_antigua`), y un `null` en un campo obligatorio de una edición responde «El campo «nombre» es obligatorio…» (`campo_obligatorio`). Pruebas en `tests/test_null_y_fechas.py`.
 
 ### Flujos de proceso más intuitivos (incidencias y reubicaciones)
 - [x] Recuadro «Siguiente paso» arriba del detalle: dice a quién le toca, qué ocurrirá y tiene los botones ahí mismo (antes las acciones quedaban al final del diálogo y no se decía quién debía actuar). Lógica en `frontend/src/lib/flow.ts` con pruebas.
@@ -398,7 +398,7 @@ Lista de tareas realizadas sobre el proyecto, en orden cronológico. Se actualiz
 - [x] Configuración automática por puerto serie (Wi-Fi, servidor, NTP, identificador y API key nueva que no se muestra).
 - [x] Nginx con HTTPS (443) y certificado propio; el puerto 80 queda para las estaciones.
 - [x] Probado con un ESP32 real (`esp32-04`, placa con CP2102): escritura y configuración desde el navegador.
-- [ ] Probar el despliegue con `docker compose` en el servidor (HTTPS y estaciones por el puerto 80).
+- [x] Despliegue probado con `docker compose` en el equipo de desarrollo (pila `atrapanieblas-smoke`, 2026-11-28): HTTPS, redirección del puerto 80, API de estaciones por el 80, inicio de sesión, WebSocket por `wss://` y cabeceras de seguridad. En el servidor institucional queda pendiente (ver «Pendiente»).
 
 ## Exportación del análisis estadístico y tonos de contraste (2026-11-19)
 
@@ -424,24 +424,92 @@ Lista de tareas realizadas sobre el proyecto, en orden cronológico. Se actualiz
 - [x] `refreshStations`: activar/desactivar, mantenimiento, finalizar incidencia, cambiar el intervalo de envío y asignar o instalar firmware actualizan a la vez todos los módulos que muestran estaciones.
 - [x] Pruebas: `tests/test_connection_rule.py` (todos los módulos ven igual a una estación sin comunicación) y `features/devices/api.test.ts`.
 
+## Respaldos automáticos por política (2026-11-24)
+
+- [x] Tres respaldos en archivos distintos y con frecuencias propias: lecturas (6 h), sistema (12 h) y usuarios y administración (24 h); tablas `backup_policies` y `backup_runs` (migración `7c2d4e8f1a93`).
+- [x] Pantalla **Administración → Respaldos** (permiso `respaldos.gestionar`): frecuencia, «comprimir después de», «eliminar después de» (o conservar siempre), activar/desactivar, «Respaldar ahora», espacio ocupado e historial; cambios auditados.
+- [x] Servicio `backup` reescrito: lee las políticas cada minuto, genera los archivos sin comprimir, comprime con gzip los antiguos (≈ 65–75 % menos espacio) y elimina los vencidos. Tras un error espera 10 min antes de reintentar.
+- [x] Restauración de los tres archivos por etapas (`restore-sets.sh`): verificada con la base de desarrollo (mismos registros, 71 claves foráneas y 103 índices).
+- [x] `iniciar_red.sh` ejecuta el servicio de respaldo en desarrollo (`backups_desarrollo/`).
+- [x] Probado con `docker compose` (pila `atrapanieblas-smoke`, 2026-11-28): el servicio `backup` con `pg_dump` 16 generó los tres archivos y `test-restore.sh` los restauró por etapas en una base temporal sin errores.
+
+## Estado en tiempo real por WebSocket (2026-11-25)
+
+- [x] `WS /api/v1/ws/estaciones`: avisa en ~2 s los cambios de estaciones (estado y conexión), sensores y mediciones; sin intermediarios, funciona con varios procesos de la API.
+- [x] Frontend: `useLiveStations` (en el layout) actualiza los módulos con `refreshStations` y los históricos; reconexión automática; el refresco de 30 s queda como respaldo.
+- [x] Nginx y Vite reenvían el WebSocket. Pruebas: `tests/test_live.py` y `features/devices/live.test.ts`.
+- [ ] Verlo con el ESP32 real después de reiniciar `iniciar_red.sh` (la API y Vite deben reiniciarse para tomar los cambios).
+
+## Reconexión en 3 intentos y alarma de estación sin conexión (2026-11-25)
+
+- [x] Regla: intervalo + 10 s → «Reconectando (n/3)» (3 intentos de 15 s) → «Sin conexión» con su última conexión; todas las pantallas usan el estado del servidor (Monitoreo ya no muestra «En vivo» por su cuenta).
+- [x] Al quedar sin conexión se abre una incidencia de prioridad alta con todos los datos de la estación (revisión cada 15 s), sin duplicarse; se reabre si la estación volvió y se cayó otra vez, o si sigue caída 6 h después del cierre.
+- [x] Firmware 0.3.5: reintento de Wi-Fi cada 15 s con número de intento.
+- [ ] Cargar el firmware 0.3.5 en el sistema y asignarlo a las estaciones (se instala por la red al reconectarse).
+
+## Modelo de volumen con el clima real de Titicachi (2026-11-26)
+
+- [x] Horizonte (D+1) y variables (las de la estación) confirmados por el usuario.
+- [x] Datos oficiales: NASA POWER horario 2015–2025 para Titicachi (96 432 horas), versionados con su cita.
+- [x] Objetivo: volumen estimado con la fórmula física de captación (≈ 1,8 L/m²/día).
+- [x] Modelo `titicachi-0.2.0` con validación temporal (2015–2022 / prueba 2023–2025): MAE 36,9 L/día frente a 43,3 (persistencia) y 44,4 (media 7 días); R² 0,40.
+- [x] La API lo carga por defecto; textos de la pantalla de estimación actualizados; área de malla leída del artefacto.
+- [ ] Reentrenar con el volumen medido por la estación cuando haya datos suficientes (idealmente un año).
+
+## Historial de predicciones (2026-11-26)
+
+- [x] Tablas `ml_models` y `predictions` (migración `8d3e5f2a6b14`); `POST/GET /api/v1/predictions` y `GET /api/v1/predictions/comparison`.
+- [x] Registro automático cada 30 min sin duplicar; comando `record-predictions --dias N` para retrospectivas sin datos futuros.
+- [x] Pantalla: historial con filtros, gráfico real vs. estimado, error medio y tendencia, y «Registrar predicción de hoy».
+- [x] Datos de hoy: lecturas de demostración completadas y 62 predicciones registradas (30 días + hoy, 2 estaciones).
+- [x] Reporte «Predicciones y volumen real» (Excel/PDF/CSV) con filtros de periodo y estación, resumen y gráficos, exportable desde el historial.
+- [x] Variables que la estación no midió completadas con la climatología de Titicachi (NASA POWER, guardada en el artefacto); se registran y se muestran en pantalla.
+- [x] Predicción de hoy registrada para las 4 estaciones activas (esp32-03 y esp32-04 con 10 variables completadas).
+
+## Documentación del modelo y del informe (2026-11-26)
+
+- [x] Resumen del aporte ingenieril (`docs/aporte_ingenieril.md`) con la metodología CRISP-DM fase por fase.
+- [x] Análisis exploratorio formal (fase 2) y 11 figuras para el informe en `docs/figuras/modelo/`.
+- [x] Normas de formato, APA 7, redacción y reglas de negocio (`docs/normas_documentacion.md`).
+- [ ] Actualizar 5.4.3 del informe con el modelo `titicachi-0.2.0` y las nuevas figuras (hoy describe la simulación).
+- [ ] Agregar Schemenauer y Cereceda (1994) a la bibliografía y NASA POWER a la webgrafía del informe.
+
+## Revisión del sistema y ML (2026-11-28)
+
+- [x] **La API no arrancaba en la imagen Docker (Python 3.12).** `UserService` e `InventoryPeriodService` definen un método `list` que, en 3.12, tapaba `list[...]` en las anotaciones siguientes (en desarrollo, con 3.14, no se notaba). Corregido con anotaciones diferidas; la suite completa pasa también en 3.12, y `tests/test_compatibilidad_python.py` detecta el patrón.
+- [x] **WebSocket:** la sesión se vuelve a validar cada 30 s (al cerrar sesión, expirar, desactivar al usuario o restablecer su contraseña, la conexión se cierra con 1008) y solo se aceptan páginas del propio sistema (cabecera `Origin`). El navegador, ante un 1008, vuelve a consultar la sesión, y un mensaje mal formado ya no lanza errores.
+- [x] **Ingesta IoT:** se rechazan las lecturas con fecha anterior a 2024 (reloj del ESP32 sin sincronizar, p. ej. 1970); antes se guardaban como válidas.
+- [x] **Reportes:** inyección de fórmulas en CSV y Excel. Un texto de usuario que empieza con `=`, `+`, `-` o `@` se exporta como texto (en el Excel ninguna celda es fórmula; en el CSV lleva un apóstrofo delante).
+- [x] **Predicciones:** el registro automático corre en los dos procesos de la API; un bloqueo de PostgreSQL evita que choquen (antes uno fallaba con clave duplicada). Las retrospectivas se limitan a los últimos 366 días.
+- [x] **Nginx:** cabeceras de seguridad también en `/docs`.
+- [x] Verificado sin cambios: todos los endpoints exigen sesión o credencial de dispositivo, salvo salud, inicio de sesión, solicitud de recuperación y el WebSocket (valida por su cuenta); contraseñas con scrypt, sesiones revocables con su HMAC, bloqueo por intentos y por IP; el PDF escapa el texto; el firmware valida tamaño, chip y versión de la imagen; ninguna credencial está en el código del firmware.
+
+## Revisión visual del frontend (2026-11-29)
+
+- [x] Sin degradés (verificado en el código y en el CSS compilado) y sin recursos remotos: fuentes del sistema y la mono local de `@fontsource`.
+- [x] Superficies planas: tarjetas con borde y sin sombra, encabezados de tarjeta sin fondo, tablas con encabezado suave y líneas finas (sin filas alternas).
+- [x] Color con significado: un solo color de datos en los gráficos de una serie (antes cada gráfico y cada variable tenía el suyo), íconos de indicadores en un tono neutro, estados normales como texto con ícono (sin etiqueta de color); advertencias y errores siguen destacados.
+- [x] Ejes de conteos sin decimales («2,3 reportes»), botones a la altura de los campos (36 px), etiquetas neutras más livianas y botones secundarios sin relleno en modo oscuro.
+- [x] Pantallas: etiqueta de sección igual a la categoría del menú; Usuarios con «Editar» y «Más acciones» (filas de 2 líneas, nada fuera de la tarjeta); Mantenimiento y Auditoría sin desbordar; Atrapanieblas con el panorama primero; Monitoreo sin ocho estados vacíos grandes; Mi perfil sin tarjeta estirada; controles de tarjeta que pasan a otra línea en teléfonos.
+- [x] Contraste verificado (texto ≥ 4,5:1, barras de datos ≥ 3:1) en claro y oscuro; `DESIGN.md` actualizado.
+- [ ] Inventario: el botón «+ Repuesto» ocupa una fila propia bajo las pestañas (moverlo arriba exige reorganizar el estado de la pestaña).
+
 ## Pendiente
 
-- [ ] Publicar el artefacto en el servidor: `backend/artifacts/` no se versiona; copiar `notebooks/simulacion/salidas/modelo_sim-0.1.0.joblib` (se regenera con `simulacion/ejecutar.py`).
-- [ ] **Fases 9–11 (ML de producción)** — pendiente por decisión del usuario (hoy existe solo el módulo provisional). La simulación ya probó el flujo. Falta confirmar el horizonte de predicción y las variables de entrada (exigido por `AGENTS.md`) y reunir al menos un año de datos reales. Luego: tablas `ml_models` y `predictions` (migración Alembic), notebook de preparación de datos, entrenamiento con validación temporal, artefacto versionado, servicio de predicción, `POST/GET /api/v1/predictions` y `GET /api/v1/predictions/comparison`, y reporte real vs. estimado.
+- [x] **Fases 9–11 (ML)** — completas con el modelo `titicachi-0.2.0` (2026-11-26): horizonte D+1 y variables confirmados, tablas `ml_models` y `predictions` con migración, preparación de datos, entrenamiento con validación temporal, artefacto versionado, servicio de predicción, `POST/GET /api/v1/predictions`, `GET /api/v1/predictions/comparison` y reporte «Predicciones y volumen real». El reentrenamiento con volumen medido sigue abierto en «Modelo de volumen con el clima real de Titicachi».
 - [ ] Calibraciones de sensores: la tabla existe, falta su API y pantalla.
-- [ ] Gestión de respaldos desde el panel (permiso `respaldos.gestionar`); hoy se hace con los scripts.
-- [ ] Levantar el despliegue con `docker compose up` y ejecutar `test-restore.sh` en el servidor institucional.
+- [ ] Levantar el despliegue con `docker compose up` y ejecutar `test-restore.sh` en el servidor institucional (ya probado en Docker en el equipo de desarrollo, 2026-11-28).
 - [ ] Calibrar `LITERS_PER_PULSE`, la altura del sensor del tanque y la presión con el hardware real (en el sitio debe rondar 690 hPa; en el laboratorio el BMP280 marca ~661 hPa).
 - [ ] Probar la actualización OTA en el ESP32 real (`esp32-04` ya tiene la 0.3.4: cargar una 0.3.5 y asignársela desde el sistema).
 - [ ] Reconfigurar `esp32-04` con **Solo configurar**: la IP del equipo de desarrollo cambió (10.1.15.179 → 10.1.8.63) y la estación quedó sin comunicación.
 - [ ] Servidor institucional con IP fija y servidor de hora local (`STATION_NTP_SERVER`); hoy las pruebas usan `pool.ntp.org`, que requiere Internet.
 - [ ] `esp32-04`: agregar el sensor de volumen (pluviómetro, GPIO 32) y asignarle un atrapanieblas para que el modelo pueda estimar con datos reales.
 - [ ] El sensor de presión instalado es un BMP280 (no mide humedad): la humedad depende del DHT. Separar el BMP280 del ESP32 (marca ~2 °C de más por el calor de la placa).
-- [ ] Recrear el contenedor Docker de pruebas `atrapanieblas-smoke` (Nginx se reinicia en bucle: le faltan el certificado y `api-proxy.conf`).
-- [ ] Quitar de `firmware/platformio.ini` las bibliotecas DHT de Adafruit si ya no se usa `pruebas/prueba_sensores.cpp`.
+- [x] Pila de pruebas `atrapanieblas-smoke` recreada con el `compose.yaml` actual y certificado propio (puertos 8088 y 8443). Al recrearla apareció que la API no arrancaba con Python 3.12 (ver «Revisión del sistema y ML»); corregido.
+- [x] Bibliotecas DHT de Adafruit fuera del firmware de la estación: solo las usa el entorno `prueba_sensores` del sketch de banco (`pio run -e prueba_sensores`). Ambos entornos compilan.
 - [ ] Completar el perfil del usuario `admin` (CI, apellido, celular y fecha de nacimiento) desde **Mi perfil → Editar datos**.
 - [ ] Revisar con la institución el catálogo inicial de instituciones de egreso y cargos, y las edades mínimas de egreso por nivel.
-- [ ] Para la futura comparativa real vs. estimado (ML): real en terracota y estimado con línea discontinua en Bark, validando que se distingan.
+- [x] Comparativa real vs. estimado del historial de predicciones: real con línea continua y estimado con línea discontinua, con los tokens de gráfico validados en claro y oscuro (`--chart-2` y `--chart-3`).
 - [ ] Las lecturas de la base de desarrollo son simuladas: no usar esa base para entrenar el modelo real.
 - [ ] Actualizar los diagramas UML y de casos de uso (roles `docente`/`director` y nuevo flujo de mantenimiento). Los de clases y el físico ya se actualizaron (2026-11-18).
 - [ ] Informe: completar la revisión del Sprint 5, aplicar la encuesta del Anexo 1, agregar Gantt al Anexo 2 y revisar las referencias no citadas.

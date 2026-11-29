@@ -1,0 +1,9 @@
+variable,unidad,n,faltantes,media,desv_estandar,minimo,p25,mediana,p75,maximo
+Temperatura,°C,96432,0,10.57,3.53,-1.16,7.99,10.13,13.23,23.46
+Humedad relativa,%,96432,0,82.92,17.55,14.04,70.99,89.47,97.97,100.0
+Punto de rocío,°C,96432,0,7.19,2.94,-18.02,5.75,7.71,9.26,13.51
+Presión atmosférica,hPa,96432,0,693.26,1.72,686.0,692.1,693.3,694.4,699.4
+Velocidad del viento a 10 m,m/s,96432,0,3.13,2.01,0.0,1.37,2.83,4.7,11.38
+Nubosidad,%,96432,0,71.02,25.98,0.0,51.49,76.58,95.7,100.0
+Precipitación,mm/h,96432,0,0.12,0.3,0.0,0.0,0.01,0.1,11.12
+Volumen estimado (malla de 40 m²),L/h,96432,0,2.94,5.94,0.0,0.0,0.0,3.09,57.6
