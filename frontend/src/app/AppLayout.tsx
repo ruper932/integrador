@@ -224,6 +224,7 @@ function Shell({
             side={collapsed ? 'right' : 'bottom'}
             onOpenIncident={(id) => onNavigate(`/incidencias?reporte=${id}`)}
             onOpenRelocation={(id) => onNavigate(`/reubicaciones?solicitud=${id}`)}
+            onOpenMaintenanceReport={(id) => onNavigate(`/mantenimiento?informe=${id}`)}
           />
         </div>
 

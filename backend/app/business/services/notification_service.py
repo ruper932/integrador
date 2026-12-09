@@ -23,6 +23,7 @@ class NotificationService:
         *,
         incident_report_id: int | None = None,
         relocation_id: int | None = None,
+        maintenance_report_id: int | None = None,
     ) -> None:
         """Agrega los avisos a la transacción actual (el llamador hace commit)."""
         for user_id in dict.fromkeys(user_ids):  # sin duplicados, en orden
@@ -33,6 +34,7 @@ class NotificationService:
                     message=message,
                     incident_report_id=incident_report_id,
                     relocation_id=relocation_id,
+                    maintenance_report_id=maintenance_report_id,
                 )
             )
 

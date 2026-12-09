@@ -1,98 +1,87 @@
 # Simulación del modelo de predicción de volumen
 
-> **Esto es una simulación con datos sintéticos.** El modelo de producción sigue **pendiente**:
-> falta confirmar el horizonte de predicción y las variables reales, y contar con datos de la estación.
-> Las métricas de este documento **no** indican el desempeño que tendrá el sistema real.
+> **Simulación con el clima real de Titicachi (NASA POWER).** El volumen y la niebla salen de la fórmula
+> física de captación, no de un sensor: todavía no hay volumen medido. Las métricas de este documento
+> **no** indican el desempeño que tendrá el sistema con las mediciones de la estación.
 
 ## Objetivo
 
-Probar de punta a punta el flujo que exige `AGENTS.md` para el único modelo de ML, antes de
-tener datos reales: preparación de datos, entrenamiento, validación temporal, métricas, artefacto
-versionado, inferencia que informa cuando no hay datos suficientes, y comparación real vs. estimado.
+Probar de punta a punta el flujo que exige `AGENTS.md` para el único modelo de ML: preparación de datos,
+entrenamiento, validación temporal, métricas, artefacto versionado, inferencia que informa cuando no hay
+datos suficientes, y comparación real vs. estimado.
 
-No se modificó la API ni la base de datos. Todo vive en `notebooks/simulacion/`, en un entorno
-de Python separado del backend, porque el entrenamiento debe estar separado de la API.
+El entrenamiento vive en `notebooks/simulacion/`, separado de la API.
 
-## Supuestos
+## Datos (versión `sim-0.2.0`)
 
-| Aspecto | Supuesto usado en la simulación |
+Hasta la versión `sim-0.1.0` el clima se inventaba con un generador sintético. Desde `sim-0.2.0` se usa el
+clima horario oficial de NASA POWER para Titicachi (2015–2025), el mismo con que se entrenó el modelo
+vigente de la API (`titicachi-0.2.0`), llevado a lo que mediría una estación completa:
+
+| Aspecto | Supuesto |
 |---|---|
 | Horizonte | Volumen total del día D+1, con los datos disponibles al cierre del día D |
-| Datos | 2 años de lecturas horarias sintéticas, 40 m² de malla, 2 % de lecturas faltantes (`null`) |
-| Clima sintético | Estación húmeda con más niebla (dic–mar) y estación seca (may–ago); episodios de niebla nocturnos; régimen húmedo que persiste varios días y baja la presión |
-| Escala | Media de unos 30 L/día (≈ 0,7 L/m²/día); unos 70 L/día en febrero y 4 L/día en julio |
-| Variables de entrada | Volumen del día, del día anterior y media de 7 días; humedad (media, máxima, horas ≥ 95 %); temperatura (media, rango); viento medio; presión (media, cambio); niebla (media, horas ≥ 40 %, últimas 6 h); estacionalidad (seno/coseno del día del año) |
+| Clima | NASA POWER horario (MERRA-2): temperatura, humedad, presión, viento y dirección, con ruido de sensor |
+| Niebla | Intensidad de la fórmula física: saturación (HR sobre 95 %) por nubosidad, en porcentaje |
+| Volumen | Fórmula de captación (Schemenauer y Cereceda, 1994) para 40 m² de malla, con variación del pluviómetro |
+| Fallas | 2 % de lecturas faltantes por variable (`null`, nunca 0) |
+| Variables de entrada | Las 16 de `features.py`, incluidos viento y niebla (la simulación supone una estación completa) |
 | Modelo | `HistGradientBoostingRegressor` de scikit-learn (admite valores faltantes sin rellenarlos con 0) |
 
-Ninguna variable de entrada usa información posterior al día D. El único dato "futuro" es el objetivo.
+La fórmula y la conversión del clima están en `backend/app/business/ml/physical_volume.py`, y las comparten
+el modelo de Titicachi, esta simulación y los datos de demostración (`python -m app.cli seed-demo`). Ninguna
+variable de entrada usa información posterior al día D.
 
 ## Validación
 
-- Partición temporal: entrenamiento del 2024-01-01 al 2025-05-24 (510 días) y prueba del
-  2025-05-25 al 2025-12-29 (219 días, nunca vistos durante el entrenamiento).
-- Los hiperparámetros se eligieron con `TimeSeriesSplit` (5 cortes) dentro del periodo de
-  entrenamiento. Resultado: `max_depth=3`, `learning_rate=0.03`, `max_iter=200`, `min_samples_leaf=20`.
-- Se compara contra dos referencias simples, que no son modelos de producción: persistencia
-  (mañana = hoy) y media móvil de 7 días.
+- Partición temporal: entrenamiento de 2015 a septiembre de 2022 (2812 días) y prueba de septiembre de 2022 a
+  diciembre de 2025 (1206 días, nunca vistos al entrenar).
+- Hiperparámetros elegidos con `TimeSeriesSplit` (5 cortes) dentro del entrenamiento: `max_depth=3`,
+  `learning_rate=0.03`, `max_iter=200`, `min_samples_leaf=10`.
+- Referencias simples (no son modelos de producción): persistencia (mañana = hoy) y media móvil de 7 días.
 
 ## Resultados (periodo de prueba)
 
 | | MAE (L/día) | RMSE (L/día) | R² |
 |---|---:|---:|---:|
-| Modelo | 14,7 | 21,3 | 0,38 |
-| Referencia: persistencia | 17,0 | 27,4 | −0,02 |
-| Referencia: media de 7 días | **14,1** | **20,9** | **0,41** |
+| **Modelo** | **35,3** | **48,6** | **0,42** |
+| Referencia: persistencia | 42,4 | 61,8 | 0,07 |
+| Referencia: media de 7 días | 43,1 | 57,7 | 0,19 |
 
-Volumen medio diario real en el periodo de prueba: 17,9 L.
+Volumen medio diario en la prueba: 68,7 L (malla de 40 m²).
 
-Totales mensuales (real vs. estimado, en litros):
-
-| Mes | Real | Estimado | MAE diario |
-|---|---:|---:|---:|
-| 2025-06 | 212 | 309 | 10,5 |
-| 2025-07 | 104 | 249 | 6,9 |
-| 2025-08 | 151 | 203 | 7,9 |
-| 2025-09 | 207 | 221 | 10,3 |
-| 2025-10 | 332 | 439 | 12,6 |
-| 2025-11 | 1120 | 930 | 22,7 |
-| 2025-12 | 1678 | 1514 | 34,0 |
+| Época | Real medio | Estimado medio | MAE diario | Días |
+|---|---:|---:|---:|---:|
+| Húmeda (dic–mar) | 104,8 | 104,4 | 43,2 | 395 |
+| Transición (abr, sep–nov) | 59,6 | 60,8 | 36,4 | 442 |
+| Seca (may–ago) | 41,1 | 45,2 | 25,6 | 369 |
 
 ## Lectura de los resultados
 
-1. **El flujo funciona** de punta a punta y respeta las reglas: validación temporal, sin datos
-   futuros, artefacto versionado con metadatos, estado `datos_insuficientes` cuando falta el
-   volumen del día o la humedad, o más del 30 % de las variables.
-2. **El modelo no superó a la media móvil de 7 días** en estos datos sintéticos. Sí supera
-   claramente a la persistencia. No se ajustó el generador para que el modelo "ganara".
-3. **Sesgo estacional:** sobrestima en la época seca y subestima en la húmeda. El periodo de
-   prueba (mayo–diciembre) incluye una transición estacional que el entrenamiento solo vio una vez.
+1. **El flujo funciona** de punta a punta: validación temporal, sin datos futuros, artefacto versionado con
+   metadatos y estado `datos_insuficientes` cuando falta el volumen del día, la humedad o más del 30 % de las
+   variables.
+2. **El modelo supera a las dos referencias** en todo el periodo de prueba y no tiene sesgo estacional
+   apreciable (lo estimado y lo real coinciden en promedio en cada época).
+3. **Explica el 42 % de la variación diaria.** El resto depende del clima del día siguiente, que no se conoce
+   al cierre del día D. En ventanas cortas (un mes) puede quedar por detrás de la media de 7 días.
+4. Con el sintético anterior (`sim-0.1.0`) el modelo no superaba a la media de 7 días; con el clima real de
+   Titicachi sí lo hace, porque el clima tiene persistencia y estacionalidad reales.
 
 ## Implicaciones para el modelo real
 
-- Se necesita **al menos un año completo** de datos reales (idealmente dos) para cubrir ambas
-  estaciones antes de evaluar con seriedad.
-- La evaluación con datos reales debe incluir **siempre** las referencias de persistencia y de
-  media de 7 días. Si el modelo no las supera, se debe informar así y no prometer precisión.
-- Conviene revisar si el horizonte D+1 es el útil para planificar el riego, o si conviene otro
-  (por ejemplo, el volumen acumulado de la semana).
-- Pendiente de decidir: horizonte, variables disponibles según los sensores instalados, frecuencia
-  de reentrenamiento (controlado y documentado) y umbral mínimo de datos.
-
-## Código compartido con la API
-
-La preparación de variables (`build_daily`) y las reglas de inferencia (`predict`) están en
-`backend/app/business/ml/` y la simulación las importa. Así el entrenamiento y el módulo provisional
-«Estimación de volumen» calculan las variables con el mismo código. Para publicar un artefacto
-entrenado, copiarlo a `backend/artifacts/`.
+- El objetivo sigue siendo un volumen calculado: se debe reentrenar con el volumen que mida la estación.
+- La evaluación con datos reales debe incluir siempre las referencias de persistencia y media de 7 días; si el
+  modelo no las supera, se informa así y no se promete precisión.
+- Se necesita al menos un año de mediciones (idealmente dos) para cubrir las dos épocas.
 
 ## Cómo reproducir
 
 ```bash
-cd notebooks
-python -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/python simulacion/ejecutar.py
+cd notebooks/simulacion
+../../backend/.venv/bin/python ejecutar.py   # mismo scikit-learn que la API
 ```
 
 Salidas en `notebooks/simulacion/salidas/` (no versionadas, se regeneran con semilla fija):
-`lecturas_horarias_sinteticas.csv`, `dataset_diario.csv`, `metricas.json`,
-`comparacion_real_vs_estimado.csv`, `modelo_sim-0.1.0.joblib`.
+`lecturas_horarias_nasa.csv`, `dataset_diario.csv`, `metricas.json`, `comparacion_real_vs_estimado.csv`,
+`modelo_sim-0.2.0.joblib`.

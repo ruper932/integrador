@@ -1,6 +1,61 @@
 # Registro de tareas
 
-Lista de tareas realizadas sobre el proyecto, en orden cronológico. Se actualiza a medida que avanza el trabajo.
+Estado del trabajo del proyecto. Se actualiza en cada cambio.
+
+- **Pendiente** (abajo): lo que falta, agrupado por tema. Es el único lugar con casillas `- [ ]`; al terminar
+  una tarea se quita de aquí y se registra como `- [x]` en el historial, en su fecha.
+- **Historial**: lo realizado, en orden cronológico (`## fecha` y `### tema`).
+- Las reglas del sistema están en [AGENTS.md](AGENTS.md); el porqué de cada decisión, en
+  [docs/decisiones.md](docs/decisiones.md).
+
+Última actualización: 2026-12-09.
+
+# Pendiente
+
+## Estación real (hardware)
+- [ ] `esp32-04`: reconfigurarla con **Solo configurar**, porque la IP del equipo de desarrollo cambió (10.1.15.179 → 10.1.8.63) y la estación quedó sin comunicación.
+- [ ] `esp32-04`: agregar el sensor de volumen (pluviómetro, GPIO 32) y asignarle un atrapanieblas para que el modelo estime con datos reales.
+- [ ] Calibrar `LITERS_PER_PULSE`, la altura del sensor del tanque y la presión con el hardware real (en el sitio debe rondar 690 hPa; en el laboratorio el BMP280 marca ~661 hPa).
+- [ ] El sensor de presión instalado es un BMP280 (no mide humedad; la humedad depende del DHT). Separarlo del ESP32: marca ~2 °C de más por el calor de la placa.
+- [ ] Probar la actualización por Wi-Fi en el ESP32 real: cargar la versión actual (`FIRMWARE_VERSION` 0.3.8) y asignarla «ahora» y programada. El último registro indica que `esp32-04` ejecuta la 0.3.4; las anteriores a la 0.3.6 se actualizan en su revisión horaria.
+- [ ] Ver el estado en tiempo real (WebSocket) con el ESP32 real después de reiniciar `iniciar_red.sh`.
+
+## Servidor institucional
+- [ ] IP fija (o reserva en el router) y servidor de hora local (`STATION_NTP_SERVER`); hoy las pruebas usan `pool.ntp.org`, que requiere Internet.
+- [ ] Levantar el despliegue con `docker compose up` y ejecutar `test-restore.sh` (ya probado en Docker en el equipo de desarrollo, 2026-11-28).
+
+## Modelo de machine learning
+- [ ] Reentrenar con el volumen medido por la estación cuando haya datos suficientes (idealmente un año). Las lecturas de la base de desarrollo son simuladas: no usarlas para entrenar.
+
+## Funcionalidad
+- [ ] Calibraciones de sensores: la tabla `sensor_calibrations` existe, pero faltan su API y su pantalla.
+- [ ] Con «Tiempo real» (muestreo de 5 s) se guardan ~52 000 filas/día por estación con 3 variables: usarlo solo para observar eventos o definir una política de retención.
+- [ ] Inventario: el botón «+ Repuesto» ocupa una fila propia bajo las pestañas (moverlo arriba exige reorganizar el estado de la pestaña).
+- [ ] Opcional: dividir el bundle del frontend por rutas (hoy ~1 MB, aceptable en red local).
+
+## Propuestas que requieren aprobar el alcance
+- [ ] **Solicitud de reposición de repuestos.** Mantenimiento o el sistema (stock mínimo) crea la solicitud → el director la aprueba o rechaza → el administrador registra la entrada al recibirla. Estados `pendiente → aprobada/rechazada → recibida`, con auditoría. Requiere una tabla nueva con migración.
+- [ ] **Calibración de sensores como proceso.** El sistema avisa la calibración vencida → mantenimiento la realiza y registra los valores de referencia y el resultado → el administrador la valida; si falla, se abre una incidencia.
+- [ ] **Plan de mantenimiento preventivo.** Director o administrador programa tareas periódicas (p. ej. limpieza de malla cada 2 semanas) → aviso a mantenimiento al vencer → se ejecuta con el flujo existente → el director ve el cumplimiento (a tiempo / atrasadas).
+- [ ] **Activación controlada de una versión del modelo.** El administrador entrena y registra las métricas → el director aprueba el paso a producción → se conserva la versión anterior para comparar.
+
+## Con la institución
+- [ ] Ajustar los umbrales de las incidencias automáticas según el comportamiento real de las estaciones.
+- [ ] Revisar el catálogo inicial de instituciones de egreso y cargos, y las edades mínimas de egreso por nivel.
+- [ ] Completar el perfil del usuario `admin` (CI, apellido, celular y fecha de nacimiento) desde **Mi perfil → Editar datos**.
+
+## Verificación manual
+- [ ] Revisar visualmente en el equipo las pantallas y un Excel exportado (no se pudo abrir el navegador ni LibreOffice en la sesión del 2026-11-19).
+
+## Documentación e informe
+- [ ] Informe 5.4.3: describir el modelo `titicachi-0.2.0` con sus métricas y figuras (hoy describe la simulación). Detalle en [docs/normas_documentacion.md](docs/normas_documentacion.md#5-inconsistencias-detectadas-en-el-informe-2026-11-26).
+- [ ] Agregar Schemenauer y Cereceda (1994) a la bibliografía y NASA POWER a la webgrafía.
+- [ ] Aplicar la encuesta del Anexo 1 y completar la tabulación, las gráficas y su interpretación.
+- [ ] Completar la revisión del Sprint 5, agregar un Gantt al Anexo 2 y revisar las referencias no citadas.
+- [ ] Quitar el contenido heredado que no corresponde al alcance: Anexo 3 (riego, actuadores, MCP), tabla de caja negra (2FA, invernaderos, riego, alertas, umbrales, tickets), 1.2.3 (MCP), 2.1/2.3/3.3.1 (BME680, caudalímetro, biblioteca) y los PERT del Anexo 2 que se salen del margen.
+- [ ] Diagramas: los casos de uso ya usan los roles `docente` y `director`; falta agregar los procesos del 2026-12-03 (informes de mantenimiento y actualización por Wi-Fi programada).
+
+# Historial
 
 ## 2026-10-14
 
@@ -14,7 +69,7 @@ Lista de tareas realizadas sobre el proyecto, en orden cronológico. Se actualiz
 - [x] Configuración centralizada con `pydantic-settings` (`app/core/config.py`).
 - [x] Errores de aplicación con formato JSON consistente (`app/core/errors.py`).
 - [x] Conexión SQLAlchemy y convención de nombres de restricciones (`app/data/database.py`).
-- [x] Modelos de todas las tablas del modelo de datos mínimo (excepto ML, ver pendientes).
+- [x] Modelos de todas las tablas del modelo de datos mínimo (las de ML se agregaron el 2026-11-26).
 - [x] Alembic configurado; migración `esquema inicial` y migración `datos de referencia` (roles, permisos, tipos de sensor, categorías y tipos de movimiento de inventario).
 - [x] Endpoints `GET /api/v1/health` y `GET /api/v1/health/db`.
 
@@ -326,15 +381,12 @@ Lista de tareas realizadas sobre el proyecto, en orden cronológico. Se actualiz
 ### Informe final según el índice nuevo (`INDICE DE PROYECTO INTEGRADOR II.xlsx`)
 - [x] Editado con WordCraft (respaldo: `informe final (respaldo antes de correcciones).docx/.pdf`). Agregados: definición de machine learning y del modelo adoptado (1.9, 1.9.17), sensores y hardware del prototipo (1.8.1.1–1.8.1.3, 1.8.3.1–1.8.3.2), 2.4 Justificación legal, objetivo general, 5.3.1.1 Paquetes, 5.3.1.4 Colaboración, 5.3.1.8 Mapa navegacional, 5.3.1.9.1–3 (estilo, cambios, middleware), 5.4 Desarrollo del Aporte Ingenieril (prototipo, sistema web, modelo, seguridad, pruebas con pruebas unitarias), V. Glosario, Anexo 1 (encuesta) y Anexo 4 (Ishikawa y árbol de problemas).
 - [x] Bibliografía: ediciones más recientes de los libros, «s. f.» → 2026, fuentes nuevas (Géron 2025, datasheets, normativa boliviana, Cronbach, Wilcoxon). Diagramas nuevos en `docs/diagramas/complementos_informe.drawio` (generador: `generar_complementos.py`).
-- [ ] Aplicar la encuesta del Anexo 1 y completar la tabulación, las gráficas y su interpretación.
-- [ ] Revisar contenido heredado que no corresponde al alcance: Anexo 3 (diccionario con riego, actuadores, MCP), tabla de caja negra (2FA, invernaderos, riego, alertas, umbrales, tickets), 1.2.3 (MCP), 2.1/2.3/3.3.1 (BME680, caudalímetro, biblioteca), y los PERT del Anexo 2 que se salen del margen.
 
 ### Monitoreo en vivo e intervalo de muestreo
 - [x] Página **Monitoreo en vivo** (`/monitoreo`, permiso `dashboard.consultar`): medidores semicirculares por variable (valor actual, mínimo y máximo de la ventana, banda de niebla ≥ 95 % en la humedad), tendencia, antigüedad de la lectura en segundos, estado En vivo / Retrasada / Sin conexión y un gráfico por variable con promedio y cortes donde faltan lecturas. Ventanas de 15 min, 1 h y 6 h; se actualiza al ritmo del muestreo.
 - [x] Intervalo de muestreo por estación (`devices.sample_interval_s`: 5 «tiempo real», 30 o 60 s; migración `5b1e9c3d2a47`). Se cambia con `PUT /devices/{id}` (permiso `infraestructura.gestionar`, auditado) y viaja en la respuesta de cada lote. Endpoint `GET /dashboard/live`.
 - [x] Firmware 0.3.0: aplica el intervalo recibido y lo guarda en NVS; `sample_s` por serie acepta 5–3600 s.
 - [x] ~~Instalar el firmware 0.3.0 en la estación~~ — superado: `esp32-03` y `esp32-04` ejecutan la 0.3.4, cuyo lector DHT propio reconoce DHT11 o DHT22 sin recompilar (ya no hace falta `-DDHT_TYPE=DHT22`).
-- [ ] Con «Tiempo real» se guardan 12 lecturas por minuto de cada variable (~52 000 filas/día por estación con 3 variables): usarlo para observar eventos, no de forma permanente, o definir una política de retención.
 
 ### Revisión de seguridad del inicio de sesión
 - [x] Verificado: el token de sesión viaja solo en una cookie HttpOnly + SameSite=Strict (path `/api`), nunca en el cuerpo, otras cabeceras, almacenamiento del navegador ni auditoría; en la base se guarda su HMAC. Mismo mensaje para usuario inexistente, contraseña incorrecta, cuenta bloqueada o inactiva.
@@ -377,36 +429,34 @@ Lista de tareas realizadas sobre el proyecto, en orden cronológico. Se actualiz
 - [x] Ícono de la pestaña y color de barra del navegador con la paleta; `DESIGN.md` actualizado.
 - [x] Revisadas las pantallas internas y los modales con la nueva paleta (servidor de prueba sobre `atrapanieblas_test`, verificado).
 
-## Revisión del informe final (2026-11-18)
+## 2026-11-18
 
+### Revisión del informe final
 - [x] Respaldo previo: `docs/Documentos/informe final (respaldo antes de revisión 2026-11-18).docx/.pdf`.
 - [x] Capítulo 5 reorganizado según el índice: fases y sprints (Tabla 6), roles Scrum, 37 RF, 14 RNF, 22 historias de usuario con criterios de aceptación, Product Backlog y Sprint Backlog de los 5 sprints con revisión, retrospectiva y velocidad.
-- [x] Diagramas de clases de alto y bajo nivel y diagrama físico regenerados desde los modelos reales (`docs/diagramas/generar_diagramas_datos.py`), cada uno en página horizontal.
+- [x] Un solo diagrama de clases de alto nivel, uno de bajo nivel y un diagrama físico (43 tablas), en estilo StarUML, generados desde los modelos reales (`docs/diagramas/generar_diagramas_datos.py` → `datos_uml.drawio`); resto de diagramas UML revisados y reestilizados (`estilo_staruml.py`, `generar_arquitectura.py`).
 - [x] Diccionario de datos (Anexo 3) rehecho con las 39 tablas reales; tablas en formato APA; listas de tablas/figuras e índice automáticos.
 
-## Gráficos y exportación institucional por módulo (2026-11-19)
+## 2026-11-19
 
+### Gráficos y exportación institucional por módulo
 - [x] Cada reporte calcula su resumen y gráficos desde sus mismas filas (`report_charts.py`); `GET /api/v1/reports/charts` los entrega a la web.
 - [x] Cada módulo muestra «Resumen y gráficos» del reporte elegido en la barra de filtros (mismo reporte y filtros que la exportación), con vista de tabla.
 - [x] PDF institucional: encabezado, criterios, resumen, figuras vectoriales numeradas, tabla de detalle y pie «Página X de Y». Excel: hoja «Resumen y gráficos» con gráficos nativos + hoja «Detalle» con autofiltro. CSV: solo datos.
 - [x] Nuevo filtro «Comunicación» (al día / desactualizado / sin comunicación) en dispositivos y en el reporte de estaciones.
-- [ ] Revisar visualmente las pantallas y un Excel exportado en el equipo (no se pudo abrir navegador ni LibreOffice en la sesión).
 
-## Primera instalación del ESP32 desde el módulo de firmware (2026-11-19)
-
+### Primera instalación del ESP32 desde el módulo de firmware
 - [x] Escritura por USB desde el navegador (esptool-js + Web Serial): bootloader, particiones, boot_app0 y la versión elegida, verificados con SHA-256.
 - [x] Configuración automática por puerto serie (Wi-Fi, servidor, NTP, identificador y API key nueva que no se muestra).
 - [x] Nginx con HTTPS (443) y certificado propio; el puerto 80 queda para las estaciones.
 - [x] Probado con un ESP32 real (`esp32-04`, placa con CP2102): escritura y configuración desde el navegador.
-- [x] Despliegue probado con `docker compose` en el equipo de desarrollo (pila `atrapanieblas-smoke`, 2026-11-28): HTTPS, redirección del puerto 80, API de estaciones por el 80, inicio de sesión, WebSocket por `wss://` y cabeceras de seguridad. En el servidor institucional queda pendiente (ver «Pendiente»).
+- [x] Despliegue probado con `docker compose` en el equipo de desarrollo (pila `atrapanieblas-smoke`, 2026-11-28): HTTPS, redirección del puerto 80, API de estaciones por el 80, inicio de sesión, WebSocket por `wss://` y cabeceras de seguridad. En el servidor institucional queda pendiente.
 
-## Exportación del análisis estadístico y tonos de contraste (2026-11-19)
-
+### Exportación del análisis estadístico y tonos de contraste
 - [x] El análisis estadístico se exporta (`report=analisis`) en Excel, PDF y CSV, con los mismos indicadores de la pantalla y cada sección según los permisos del usuario.
 - [x] Tonos de contraste en la paleta: verde bosque para la acción principal y arcilla para lo que pide actuar («Le toca a usted», «Su turno», avisos sin leer); documentado en `DESIGN.md`.
 
-## Estación real `esp32-04` en funcionamiento (2026-11-19)
-
+### Estación real `esp32-04` en funcionamiento
 - [x] Datos precargados en la primera instalación (`STATION_WIFI_SSID`, `STATION_WIFI_PASSWORD`, `STATION_API_URL`, `STATION_NTP_SERVER`); la contraseña Wi-Fi nunca se muestra. `iniciar_red.sh` calcula la dirección de envío con la IP del equipo.
 - [x] Aviso para Brave (Web Serial desactivado) y botón **Solo configurar** para un ESP32 que ya tiene el firmware.
 - [x] Corregido: al abrir el puerto, el navegador dejaba el ESP32 retenido en reinicio (DTR/RTS); la credencial se emite solo cuando el ESP32 ya respondió.
@@ -416,16 +466,16 @@ Lista de tareas realizadas sobre el proyecto, en orden cronológico. Se actualiz
 - [x] `seed-demo` completó las lecturas simuladas de las estaciones de demostración hasta la fecha, para que el modelo provisional estime (`esp32-01`).
 - [x] Búsqueda de conjuntos de datos para entrenar el modelo (sin descargar): no hay datos públicos de volumen de atrapanieblas con clima horario en los Andes; útiles como apoyo ERA5-Land/NASA POWER (clima de la zona) y Alto Patache, Gobabeb y Monterey (relación clima–captación).
 
-## Detección de pérdida de conexión en todos los módulos (2026-11-24)
+## 2026-11-24
 
+### Detección de pérdida de conexión en todos los módulos
 - [x] Regla única de conexión en `backend/app/business/rules/connection.py`: sin conexión tras 3 intervalos de envío + 60 s (tope `DEVICE_STALE_MINUTES`). Antes solo Monitoreo lo notaba; el resto esperaba 30 min.
 - [x] La usan Dispositivos (lista y filtro «Comunicación»), el resumen y el menú lateral, el Dashboard, Monitoreo, Atrapanieblas y el reporte de estaciones.
 - [x] La lista de Dispositivos y `useDevices` se refrescan cada 30 s.
 - [x] `refreshStations`: activar/desactivar, mantenimiento, finalizar incidencia, cambiar el intervalo de envío y asignar o instalar firmware actualizan a la vez todos los módulos que muestran estaciones.
 - [x] Pruebas: `tests/test_connection_rule.py` (todos los módulos ven igual a una estación sin comunicación) y `features/devices/api.test.ts`.
 
-## Respaldos automáticos por política (2026-11-24)
-
+### Respaldos automáticos por política
 - [x] Tres respaldos en archivos distintos y con frecuencias propias: lecturas (6 h), sistema (12 h) y usuarios y administración (24 h); tablas `backup_policies` y `backup_runs` (migración `7c2d4e8f1a93`).
 - [x] Pantalla **Administración → Respaldos** (permiso `respaldos.gestionar`): frecuencia, «comprimir después de», «eliminar después de» (o conservar siempre), activar/desactivar, «Respaldar ahora», espacio ocupado e historial; cambios auditados.
 - [x] Servicio `backup` reescrito: lee las políticas cada minuto, genera los archivos sin comprimir, comprime con gzip los antiguos (≈ 65–75 % menos espacio) y elimina los vencidos. Tras un error espera 10 min antes de reintentar.
@@ -433,31 +483,29 @@ Lista de tareas realizadas sobre el proyecto, en orden cronológico. Se actualiz
 - [x] `iniciar_red.sh` ejecuta el servicio de respaldo en desarrollo (`backups_desarrollo/`).
 - [x] Probado con `docker compose` (pila `atrapanieblas-smoke`, 2026-11-28): el servicio `backup` con `pg_dump` 16 generó los tres archivos y `test-restore.sh` los restauró por etapas en una base temporal sin errores.
 
-## Estado en tiempo real por WebSocket (2026-11-25)
+## 2026-11-25
 
+### Estado en tiempo real por WebSocket
 - [x] `WS /api/v1/ws/estaciones`: avisa en ~2 s los cambios de estaciones (estado y conexión), sensores y mediciones; sin intermediarios, funciona con varios procesos de la API.
 - [x] Frontend: `useLiveStations` (en el layout) actualiza los módulos con `refreshStations` y los históricos; reconexión automática; el refresco de 30 s queda como respaldo.
 - [x] Nginx y Vite reenvían el WebSocket. Pruebas: `tests/test_live.py` y `features/devices/live.test.ts`.
-- [ ] Verlo con el ESP32 real después de reiniciar `iniciar_red.sh` (la API y Vite deben reiniciarse para tomar los cambios).
 
-## Reconexión en 3 intentos y alarma de estación sin conexión (2026-11-25)
-
+### Reconexión en 3 intentos y alarma de estación sin conexión
 - [x] Regla: intervalo + 10 s → «Reconectando (n/3)» (3 intentos de 15 s) → «Sin conexión» con su última conexión; todas las pantallas usan el estado del servidor (Monitoreo ya no muestra «En vivo» por su cuenta).
 - [x] Al quedar sin conexión se abre una incidencia de prioridad alta con todos los datos de la estación (revisión cada 15 s), sin duplicarse; se reabre si la estación volvió y se cayó otra vez, o si sigue caída 6 h después del cierre.
 - [x] Firmware 0.3.5: reintento de Wi-Fi cada 15 s con número de intento.
-- [ ] Cargar el firmware 0.3.5 en el sistema y asignarlo a las estaciones (se instala por la red al reconectarse).
+- [x] Bibliotecas DHT de Adafruit fuera del firmware de la estación: solo las usa el entorno `prueba_sensores` del sketch de banco (`pio run -e prueba_sensores`). Ambos entornos compilan.
 
-## Modelo de volumen con el clima real de Titicachi (2026-11-26)
+## 2026-11-26
 
+### Modelo de volumen con el clima real de Titicachi
 - [x] Horizonte (D+1) y variables (las de la estación) confirmados por el usuario.
 - [x] Datos oficiales: NASA POWER horario 2015–2025 para Titicachi (96 432 horas), versionados con su cita.
 - [x] Objetivo: volumen estimado con la fórmula física de captación (≈ 1,8 L/m²/día).
 - [x] Modelo `titicachi-0.2.0` con validación temporal (2015–2022 / prueba 2023–2025): MAE 36,9 L/día frente a 43,3 (persistencia) y 44,4 (media 7 días); R² 0,40.
 - [x] La API lo carga por defecto; textos de la pantalla de estimación actualizados; área de malla leída del artefacto.
-- [ ] Reentrenar con el volumen medido por la estación cuando haya datos suficientes (idealmente un año).
 
-## Historial de predicciones (2026-11-26)
-
+### Historial de predicciones
 - [x] Tablas `ml_models` y `predictions` (migración `8d3e5f2a6b14`); `POST/GET /api/v1/predictions` y `GET /api/v1/predictions/comparison`.
 - [x] Registro automático cada 30 min sin duplicar; comando `record-predictions --dias N` para retrospectivas sin datos futuros.
 - [x] Pantalla: historial con filtros, gráfico real vs. estimado, error medio y tendencia, y «Registrar predicción de hoy».
@@ -465,57 +513,70 @@ Lista de tareas realizadas sobre el proyecto, en orden cronológico. Se actualiz
 - [x] Reporte «Predicciones y volumen real» (Excel/PDF/CSV) con filtros de periodo y estación, resumen y gráficos, exportable desde el historial.
 - [x] Variables que la estación no midió completadas con la climatología de Titicachi (NASA POWER, guardada en el artefacto); se registran y se muestran en pantalla.
 - [x] Predicción de hoy registrada para las 4 estaciones activas (esp32-03 y esp32-04 con 10 variables completadas).
+- [x] Con esto quedan completas las fases 9–11 de `AGENTS.md`: horizonte D+1 y variables confirmados, tablas `ml_models` y `predictions`, preparación de datos, entrenamiento con validación temporal, artefacto versionado, servicio de predicción, endpoints y reporte.
 
-## Documentación del modelo y del informe (2026-11-26)
-
+### Documentación del modelo y del informe
 - [x] Resumen del aporte ingenieril (`docs/aporte_ingenieril.md`) con la metodología CRISP-DM fase por fase.
 - [x] Análisis exploratorio formal (fase 2) y 11 figuras para el informe en `docs/figuras/modelo/`.
-- [x] Normas de formato, APA 7, redacción y reglas de negocio (`docs/normas_documentacion.md`).
-- [ ] Actualizar 5.4.3 del informe con el modelo `titicachi-0.2.0` y las nuevas figuras (hoy describe la simulación).
-- [ ] Agregar Schemenauer y Cereceda (1994) a la bibliografía y NASA POWER a la webgrafía del informe.
+- [x] Normas de formato, APA 6, redacción y reglas de negocio (`docs/normas_documentacion.md`).
 
-## Revisión del sistema y ML (2026-11-28)
+## 2026-11-28
 
+### Revisión del sistema y ML
 - [x] **La API no arrancaba en la imagen Docker (Python 3.12).** `UserService` e `InventoryPeriodService` definen un método `list` que, en 3.12, tapaba `list[...]` en las anotaciones siguientes (en desarrollo, con 3.14, no se notaba). Corregido con anotaciones diferidas; la suite completa pasa también en 3.12, y `tests/test_compatibilidad_python.py` detecta el patrón.
 - [x] **WebSocket:** la sesión se vuelve a validar cada 30 s (al cerrar sesión, expirar, desactivar al usuario o restablecer su contraseña, la conexión se cierra con 1008) y solo se aceptan páginas del propio sistema (cabecera `Origin`). El navegador, ante un 1008, vuelve a consultar la sesión, y un mensaje mal formado ya no lanza errores.
 - [x] **Ingesta IoT:** se rechazan las lecturas con fecha anterior a 2024 (reloj del ESP32 sin sincronizar, p. ej. 1970); antes se guardaban como válidas.
 - [x] **Reportes:** inyección de fórmulas en CSV y Excel. Un texto de usuario que empieza con `=`, `+`, `-` o `@` se exporta como texto (en el Excel ninguna celda es fórmula; en el CSV lleva un apóstrofo delante).
 - [x] **Predicciones:** el registro automático corre en los dos procesos de la API; un bloqueo de PostgreSQL evita que choquen (antes uno fallaba con clave duplicada). Las retrospectivas se limitan a los últimos 366 días.
 - [x] **Nginx:** cabeceras de seguridad también en `/docs`.
+- [x] Pila de pruebas `atrapanieblas-smoke` recreada con el `compose.yaml` actual y certificado propio (puertos 8088 y 8443).
 - [x] Verificado sin cambios: todos los endpoints exigen sesión o credencial de dispositivo, salvo salud, inicio de sesión, solicitud de recuperación y el WebSocket (valida por su cuenta); contraseñas con scrypt, sesiones revocables con su HMAC, bloqueo por intentos y por IP; el PDF escapa el texto; el firmware valida tamaño, chip y versión de la imagen; ninguna credencial está en el código del firmware.
 
-## Revisión visual del frontend (2026-11-29)
+## 2026-11-29
 
+### Revisión visual del frontend
 - [x] Sin degradés (verificado en el código y en el CSS compilado) y sin recursos remotos: fuentes del sistema y la mono local de `@fontsource`.
 - [x] Superficies planas: tarjetas con borde y sin sombra, encabezados de tarjeta sin fondo, tablas con encabezado suave y líneas finas (sin filas alternas).
 - [x] Color con significado: un solo color de datos en los gráficos de una serie (antes cada gráfico y cada variable tenía el suyo), íconos de indicadores en un tono neutro, estados normales como texto con ícono (sin etiqueta de color); advertencias y errores siguen destacados.
 - [x] Ejes de conteos sin decimales («2,3 reportes»), botones a la altura de los campos (36 px), etiquetas neutras más livianas y botones secundarios sin relleno en modo oscuro.
 - [x] Pantallas: etiqueta de sección igual a la categoría del menú; Usuarios con «Editar» y «Más acciones» (filas de 2 líneas, nada fuera de la tarjeta); Mantenimiento y Auditoría sin desbordar; Atrapanieblas con el panorama primero; Monitoreo sin ocho estados vacíos grandes; Mi perfil sin tarjeta estirada; controles de tarjeta que pasan a otra línea en teléfonos.
 - [x] Contraste verificado (texto ≥ 4,5:1, barras de datos ≥ 3:1) en claro y oscuro; `DESIGN.md` actualizado.
-- [ ] Inventario: el botón «+ Repuesto» ocupa una fila propia bajo las pestañas (moverlo arriba exige reorganizar el estado de la pestaña).
+- [x] Comparativa real vs. estimado del historial de predicciones: real con línea continua (`--chart-2`) y estimado con línea discontinua (`--chart-3`).
 
-## Pendiente
+### Formularios en ventanas
+- [x] Componente `FormDialog` + `FormActions` (Cancelar y acción principal a la derecha); no se cierra con una operación en curso.
+- [x] En ventana: nuevo atrapanieblas, dispositivo y sensor; nuevo repuesto, movimientos de un repuesto y nuevo periodo; registrar mantenimiento; nuevo usuario y edición; nuevo reporte de incidencia; nueva solicitud de reubicación; cargar firmware e instalación por USB; configuración de cada respaldo; editar mis datos y cambiar contraseña (el enlace del menú la abre directamente).
+- [x] Pruebas actualizadas y nuevas (`FormDialog.test.tsx`, enlace a cambiar contraseña).
 
-- [x] **Fases 9–11 (ML)** — completas con el modelo `titicachi-0.2.0` (2026-11-26): horizonte D+1 y variables confirmados, tablas `ml_models` y `predictions` con migración, preparación de datos, entrenamiento con validación temporal, artefacto versionado, servicio de predicción, `POST/GET /api/v1/predictions`, `GET /api/v1/predictions/comparison` y reporte «Predicciones y volumen real». El reentrenamiento con volumen medido sigue abierto en «Modelo de volumen con el clima real de Titicachi».
-- [ ] Calibraciones de sensores: la tabla existe, falta su API y pantalla.
-- [ ] Levantar el despliegue con `docker compose up` y ejecutar `test-restore.sh` en el servidor institucional (ya probado en Docker en el equipo de desarrollo, 2026-11-28).
-- [ ] Calibrar `LITERS_PER_PULSE`, la altura del sensor del tanque y la presión con el hardware real (en el sitio debe rondar 690 hPa; en el laboratorio el BMP280 marca ~661 hPa).
-- [ ] Probar la actualización OTA en el ESP32 real (`esp32-04` ya tiene la 0.3.4: cargar una 0.3.5 y asignársela desde el sistema).
-- [ ] Reconfigurar `esp32-04` con **Solo configurar**: la IP del equipo de desarrollo cambió (10.1.15.179 → 10.1.8.63) y la estación quedó sin comunicación.
-- [ ] Servidor institucional con IP fija y servidor de hora local (`STATION_NTP_SERVER`); hoy las pruebas usan `pool.ntp.org`, que requiere Internet.
-- [ ] `esp32-04`: agregar el sensor de volumen (pluviómetro, GPIO 32) y asignarle un atrapanieblas para que el modelo pueda estimar con datos reales.
-- [ ] El sensor de presión instalado es un BMP280 (no mide humedad): la humedad depende del DHT. Separar el BMP280 del ESP32 (marca ~2 °C de más por el calor de la placa).
-- [x] Pila de pruebas `atrapanieblas-smoke` recreada con el `compose.yaml` actual y certificado propio (puertos 8088 y 8443). Al recrearla apareció que la API no arrancaba con Python 3.12 (ver «Revisión del sistema y ML»); corregido.
-- [x] Bibliotecas DHT de Adafruit fuera del firmware de la estación: solo las usa el entorno `prueba_sensores` del sketch de banco (`pio run -e prueba_sensores`). Ambos entornos compilan.
-- [ ] Completar el perfil del usuario `admin` (CI, apellido, celular y fecha de nacimiento) desde **Mi perfil → Editar datos**.
-- [ ] Revisar con la institución el catálogo inicial de instituciones de egreso y cargos, y las edades mínimas de egreso por nivel.
-- [x] Comparativa real vs. estimado del historial de predicciones: real con línea continua y estimado con línea discontinua, con los tokens de gráfico validados en claro y oscuro (`--chart-2` y `--chart-3`).
-- [ ] Las lecturas de la base de desarrollo son simuladas: no usar esa base para entrenar el modelo real.
-- [ ] Actualizar los diagramas UML y de casos de uso (roles `docente`/`director` y nuevo flujo de mantenimiento). Los de clases y el físico ya se actualizaron (2026-11-18).
-- [ ] Informe: completar la revisión del Sprint 5, aplicar la encuesta del Anexo 1, agregar Gantt al Anexo 2 y revisar las referencias no citadas.
-- [ ] Opcional: dividir el bundle del frontend por rutas (hoy ~1 MB, aceptable en red local).
-- [ ] **Proceso: solicitud de reposición de repuestos** (pendiente de aprobación del alcance). Mantenimiento o el sistema (stock mínimo) crea la solicitud → el director la aprueba o rechaza → el administrador registra la entrada al recibirla → se cierra. Estados `pendiente → aprobada/rechazada → recibida`, auditoría. Requiere tabla nueva con migración.
-- [ ] **Proceso: calibración de sensores** (tabla `sensor_calibrations` ya existe). El sistema avisa la calibración vencida → mantenimiento la realiza y registra valores de referencia y resultado → el administrador la valida; si falla, se abre una incidencia.
-- [ ] **Proceso: plan de mantenimiento preventivo.** Director/administrador programa tareas periódicas (p. ej. limpieza de malla cada 2 semanas) → aviso a mantenimiento al vencer → se ejecuta con el flujo existente → el director ve el cumplimiento (a tiempo / atrasadas).
-- [ ] **Proceso: activación controlada de una versión del modelo ML** (después de las fases 9–11). Administrador entrena y registra métricas → director aprueba el paso a producción → se conserva la versión anterior para comparar.
-- [ ] Incidencias automáticas: ajustar los umbrales con la institución según el comportamiento real de las estaciones.
+### Asignación de sensores a atrapanieblas
+- [x] Revisado: la API ya asociaba cada sensor a un atrapanieblas y a un tanque (con validación), pero solo se elegía al crear; no había cómo asignar o cambiar después.
+- [x] Dispositivos: la tarjeta de cada estación muestra su atrapanieblas y tiene «Editar» (nombre y atrapanieblas); la tabla de sensores muestra «Atrapanieblas / tanque» y «Editar» por sensor (modelo, atrapanieblas y tanque). Ambos en ventana.
+- [x] Al cambiar una estación de atrapanieblas, sus sensores pasan al nuevo y la estación toma su ubicación; el sensor de nivel pasa al tanque del nuevo si tiene uno solo (si tiene varios, se explica cómo elegirlo). Pruebas: `tests/test_asignacion_sensores.py` y `AssignmentDialogs.test.tsx`.
+
+## 2026-12-01
+
+### Filtros de fecha según los registros de cada módulo
+- [x] `GET /api/v1/reports/date-bounds`: rango con registros de cada módulo, según los permisos del usuario; los selectores de fecha solo ofrecen ese rango (`frontend/src/features/reports/dateBounds.ts`).
+- [x] Regla única para rangos invertidos en todos los listados (`backend/app/business/rules/dates.py`). Pruebas: `tests/test_rangos_fechas.py`, `dateBounds.test.ts` y `FilterToolbar.test.tsx`.
+
+## 2026-12-03
+
+### Informes de mantenimiento al director
+- [x] Tabla `maintenance_reports` (migraciones `a7c3e1f9b250` y `d1f6b4c8e583`) y permiso `mantenimiento.supervisar` (director y administrador).
+- [x] El técnico parte de los filtros de la pantalla de mantenimiento, revisa la vista previa (`GET /api/v1/maintenance-reports/preview`, que avisa lo ya informado), marca los mantenimientos que incluye y completa asunto, resumen, problemas, recomendaciones y pendientes. El periodo admite de hace 365 días a hoy, con la misma regla en el backend y el formulario (`reportRules.ts`).
+- [x] El informe no cambia después de enviado. Director y administrador reciben un aviso, lo consultan (responsable, periodo y texto) y lo descargan en PDF; cada técnico ve solo los suyos. Enviar y descargar quedan en auditoría.
+- [x] Pruebas: `tests/test_maintenance_reports.py`, `MaintenanceReports.test.tsx` y `reportRules.test.ts`.
+
+### Actualización de firmware por Wi-Fi, inmediata o programada
+- [x] Botón «Actualizar por Wi-Fi» (`WifiUpdateDialog`): versión, una o varias estaciones y cuándo («ahora» o programada de 5 minutos a 90 días, con zona horaria; `rules/firmware.py`). Cada fila tiene «Actualizar» y, si hay una pendiente, «Cancelar». Migración `b8d4f2a6c361` (`devices.firmware_scheduled_at`).
+- [x] Estado de la actualización calculado por una sola regla (`update_state`): sin asignar, programada, en espera, actualizando, reintentando (10 min sin confirmar) o actualizada, con la fecha en que terminó. Migración `c9e5a3b7d472`; el estado viaja por el WebSocket.
+- [x] Firmware 0.3.6: la respuesta de cada lote lleva `firmware_update` y la estación consulta la versión en ese mismo ciclo. 0.3.8: LED de 4 s encendido y 2 s apagado con comunicación correcta (distingue la versión a simple vista).
+- [x] Botón «Diagrama de hardware (PDF)» en la pantalla de firmware (`frontend/public/documentos/`, generado por `docs/hardware/generar_diagrama_hardware.py`).
+
+### Volumen físico como fuente única y previsión semanal
+- [x] `backend/app/business/ml/physical_volume.py`: una sola fórmula (Schemenauer y Cereceda, 1994) y un solo clima (NASA POWER de Titicachi) para el entrenamiento, la simulación y los datos de demostración. Prueba: `tests/test_physical_volume.py`.
+- [x] `GET /api/v1/ml/outlook` y tarjeta `WeeklyWaterCard`: agua de los últimos 7 días y prevista para los 7 siguientes; el modelo solo estima hoy y los demás días son la climatología ajustada por la última semana, y así se muestra.
+- [x] `record-predictions --recalcular`: única forma de recalcular una predicción guardada (queda en auditoría).
+
+### Diagramas del informe
+- [x] PERT-CPM de los 5 sprints (`pert_cpm_sprints.drawio`, `pert_cpm_informe.drawio`, generados con `generar_pert_cpm.py`) y diagramas de arquitectura (`arquitectura.drawio`). Los `.dot` por módulo se reemplazaron por los diagramas únicos de `datos_uml.drawio`. Índice en [docs/diagramas/README.md](docs/diagramas/README.md).

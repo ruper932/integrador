@@ -2,11 +2,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Ellipsis, KeyRound, Plus, UserCheck, UserX } from 'lucide-react'
 import { useState } from 'react'
 
+import { FormDialog } from '@/components/FormDialog'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { ErrorAlert, Field, Loading, PageHeader, SecretNotice, StatusBadge } from '@/components/common'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent } from '@/components/ui/card'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -153,21 +154,25 @@ export function UsersPage() {
       {action?.kind === 'reset' && <ResetPasswordDialog user={action.user} onClose={() => setAction(null)} />}
       {action?.kind === 'deactivate' && <DeactivateUserDialog user={action.user} onClose={() => setAction(null)} />}
       {mode && (
-        <Card className="mb-4">
-          <CardHeader>
-            <CardTitle>{mode.kind === 'create' ? 'Nuevo usuario' : `Editar ${mode.user.full_name}`}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <UserForm
-              key={mode.kind === 'edit' ? mode.user.id : 'new'}
-              user={mode.kind === 'edit' ? mode.user : undefined}
-              onDone={(result) => {
-                if (result) setSecret(result)
-                setMode(null)
-              }}
-            />
-          </CardContent>
-        </Card>
+        <FormDialog
+          size="xl"
+          title={mode.kind === 'create' ? 'Nuevo usuario' : `Editar ${mode.user.full_name}`}
+          description={
+            mode.kind === 'create'
+              ? 'Datos personales, formación, cargo y roles. Se genera una contraseña temporal.'
+              : 'Datos personales, formación, cargo y roles de la cuenta.'
+          }
+          onClose={() => setMode(null)}
+        >
+          <UserForm
+            key={mode.kind === 'edit' ? mode.user.id : 'new'}
+            user={mode.kind === 'edit' ? mode.user : undefined}
+            onDone={(result) => {
+              if (result) setSecret(result)
+              setMode(null)
+            }}
+          />
+        </FormDialog>
       )}
       <FilterToolbar kinds={['usuarios']} keys={LIST_FILTERS} values={filters} onChange={setFilters}>
         <Field label="Buscar" htmlFor="u-q">

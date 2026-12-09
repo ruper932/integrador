@@ -6,6 +6,7 @@ import { useForm } from 'react-hook-form'
 import { useSearchParams } from 'react-router'
 import { z } from 'zod'
 
+import { FormActions, FormDialog } from '@/components/FormDialog'
 import { EmptyState, ErrorAlert, Field, Loading, NativeSelect, NextStepCard, Notice, PageHeader, Pagination, StatCard, YourTurnBadge } from '@/components/common'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -94,7 +95,15 @@ const requestSchema = z
   })
 type RequestValues = z.infer<typeof requestSchema>
 
-export function RequestForm({ initialCollector, onDone }: { initialCollector: string; onDone: (r: Relocation) => void }) {
+export function RequestForm({
+  initialCollector,
+  onDone,
+  onCancel,
+}: {
+  initialCollector: string
+  onDone: (r: Relocation) => void
+  onCancel?: () => void
+}) {
   const collectors = useCollectorOptions()
   const locations = useLocations()
   // Los catálogos se cargan antes de montar el formulario: sus reglas dependen de ellos.
@@ -108,6 +117,7 @@ export function RequestForm({ initialCollector, onDone }: { initialCollector: st
       available={collectors.data.filter((c) => c.is_active)}
       locations={locations.data}
       onDone={onDone}
+      onCancel={onCancel}
     />
   )
 }
@@ -117,11 +127,13 @@ function RequestFields({
   available,
   locations,
   onDone,
+  onCancel,
 }: {
   initialCollector: string
   available: CollectorOption[]
   locations: Location[]
   onDone: (r: Relocation) => void
+  onCancel?: () => void
 }) {
   const qc = useQueryClient()
   const form = useForm<RequestValues>({
@@ -229,11 +241,15 @@ function RequestFields({
         )}
       </div>
       <ErrorAlert error={create.error} />
-      <div>
-        <Button type="submit" disabled={create.isPending}>
-          Enviar solicitud
-        </Button>
-      </div>
+      {onCancel ? (
+        <FormActions submitLabel="Enviar solicitud" pendingLabel="Enviando…" pending={create.isPending} onCancel={onCancel} />
+      ) : (
+        <div>
+          <Button type="submit" disabled={create.isPending}>
+            Enviar solicitud
+          </Button>
+        </div>
+      )}
     </form>
   )
 }
@@ -566,7 +582,7 @@ export function RelocationsPage() {
           can('reubicaciones.solicitar') && (
             <Button
               onClick={() => {
-                setShowForm(!showForm)
+                setShowForm(true)
                 setSent(false)
               }}
             >
@@ -581,20 +597,30 @@ export function RelocationsPage() {
         </Notice>
       )}
       {showForm && (
-        <Card className="mb-5">
-          <CardContent>
-            <RequestForm
-              initialCollector={preselected}
-              onDone={() => {
-                setShowForm(false)
-                setSent(true)
-                setScope('mine')
-                setOffset(0)
-                setParams({})
-              }}
-            />
-          </CardContent>
-        </Card>
+        <FormDialog
+          size="lg"
+          title="Nueva solicitud de reubicación"
+          description="Indique qué atrapanieblas mover, por qué y a dónde."
+          onClose={() => {
+            setShowForm(false)
+            setParams({})
+          }}
+        >
+          <RequestForm
+            initialCollector={preselected}
+            onCancel={() => {
+              setShowForm(false)
+              setParams({})
+            }}
+            onDone={() => {
+              setShowForm(false)
+              setSent(true)
+              setScope('mine')
+              setOffset(0)
+              setParams({})
+            }}
+          />
+        </FormDialog>
       )}
 
       {summary.data && <Summary summary={summary.data} attend={can('reubicaciones.atender')} />}

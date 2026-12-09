@@ -7,6 +7,7 @@ from decimal import Decimal
 
 from sqlalchemy.orm import Session
 
+from app.business.rules.dates import ensure_date_range
 from app.business.services.audit_service import AuditService
 from app.business.services.context import RequestContext
 from app.business.services.inventory_service import MOVEMENT_MAINTENANCE_OUT, InventoryService
@@ -44,6 +45,7 @@ class MaintenanceService:
         self.audit = AuditService(session)
 
     def search(self, **filters: object) -> tuple[Sequence[MaintenanceRecord], int]:
+        ensure_date_range(filters.get("date_from"), filters.get("date_to"))  # type: ignore[arg-type]
         return self.records.search(**filters)  # type: ignore[arg-type]
 
     def get(self, record_id: int) -> MaintenanceRecord:

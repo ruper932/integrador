@@ -6,6 +6,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from app.business.rules.dates import ensure_date_range
 from app.business.services.context import RequestContext
 from app.data.models.security import AuditLog
 from app.data.repositories.security import AuditLogRepository
@@ -57,6 +58,7 @@ class AuditService:
         date_from: datetime | None,
         date_to: datetime | None,
     ) -> tuple[Sequence[AuditLog], int]:
+        ensure_date_range(date_from, date_to)
         return self.repo.search(
             offset=offset,
             limit=limit,

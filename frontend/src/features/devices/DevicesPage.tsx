@@ -1,10 +1,11 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { KeyRound, Plus } from 'lucide-react'
+import { KeyRound, Pencil, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 
+import { FormActions, FormDialog } from '@/components/FormDialog'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { ErrorAlert, Field, Loading, NativeSelect, PageHeader, SecretNotice, StatusBadge } from '@/components/common'
 import { Badge } from '@/components/ui/badge'
@@ -13,6 +14,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useHasPermission } from '@/features/auth/useAuth'
+import { EditDeviceDialog, EditSensorDialog } from '@/features/devices/AssignmentDialogs'
 import { FilterToolbar } from '@/features/reports/FilterToolbar'
 import { listParams } from '@/features/reports/params'
 import type { FilterValues } from '@/features/reports/ReportFilterField'
@@ -24,7 +26,8 @@ import {
 import { api } from '@/lib/api'
 import { formatDateTime, relativeTime } from '@/lib/format'
 import { code, name, numberOrNull, optionalNumber } from '@/lib/validation'
-import type { Device, DeviceStatusItem, DeviceWithKey, FogCollector, SensorType, Tank } from '@/types/api'
+import type { Device, DeviceStatusItem, DeviceWithKey, FogCollector, Sensor, SensorType, Tank } from '@/types/api'
+import { HardwareDiagramButton } from '@/features/firmware/HardwareDiagramButton'
 
 const LIST_FILTERS = ['device_status', 'connection', 'fog_collector_id']
 
@@ -62,7 +65,7 @@ function FogCollectorForm({ onDone }: { onDone: () => void }) {
   })
   const { errors } = form.formState
   return (
-    <form onSubmit={form.handleSubmit((v) => create.mutate(v))} className="grid gap-3 sm:grid-cols-5 sm:items-start" noValidate>
+    <form onSubmit={form.handleSubmit((v) => create.mutate(v))} className="grid gap-3 sm:grid-cols-2 sm:items-start" noValidate>
       <Field label="Código" htmlFor="fc-code" error={errors.code?.message}>
         <Input id="fc-code" {...form.register('code')} placeholder="AN-01" />
       </Field>
@@ -82,14 +85,10 @@ function FogCollectorForm({ onDone }: { onDone: () => void }) {
       <Field label="Área de malla (m²)" htmlFor="fc-area" error={errors.mesh_area_m2?.message}>
         <Input id="fc-area" inputMode="decimal" {...form.register('mesh_area_m2')} />
       </Field>
-      <div className="sm:pt-6">
-        <Button type="submit" disabled={create.isPending}>
-          Guardar atrapanieblas
-        </Button>
-      </div>
-      <div className="sm:col-span-5">
+      <div className="col-span-full">
         <ErrorAlert error={create.error} />
       </div>
+      <FormActions submitLabel="Guardar atrapanieblas" pending={create.isPending} onCancel={onDone} />
     </form>
   )
 }
@@ -102,7 +101,7 @@ const deviceSchema = z.object({
 })
 type DeviceValues = z.infer<typeof deviceSchema>
 
-function DeviceForm({ onCreated }: { onCreated: (r: DeviceWithKey) => void }) {
+function DeviceForm({ onCreated, onCancel }: { onCreated: (r: DeviceWithKey) => void; onCancel: () => void }) {
   const qc = useQueryClient()
   const fogCollectors = useFogCollectors()
   const locations = useLocations()
@@ -128,7 +127,7 @@ function DeviceForm({ onCreated }: { onCreated: (r: DeviceWithKey) => void }) {
   })
   const { errors } = form.formState
   return (
-    <form onSubmit={form.handleSubmit((v) => create.mutate(v))} className="grid gap-3 sm:grid-cols-5 sm:items-start" noValidate>
+    <form onSubmit={form.handleSubmit((v) => create.mutate(v))} className="grid gap-3 sm:grid-cols-2 sm:items-start" noValidate>
       <Field label="Identificador (X-Device-Id)" htmlFor="d-code" error={errors.code?.message}>
         <Input id="d-code" placeholder="esp32-01" {...form.register('code')} />
       </Field>
@@ -164,14 +163,10 @@ function DeviceForm({ onCreated }: { onCreated: (r: DeviceWithKey) => void }) {
           ))}
         </NativeSelect>
       </Field>
-      <div className="sm:pt-6">
-        <Button type="submit" disabled={create.isPending}>
-          Registrar dispositivo
-        </Button>
-      </div>
-      <div className="sm:col-span-5">
+      <div className="col-span-full">
         <ErrorAlert error={create.error} />
       </div>
+      <FormActions submitLabel="Registrar dispositivo" pendingLabel="Registrando…" pending={create.isPending} onCancel={onCancel} />
     </form>
   )
 }
@@ -260,7 +255,7 @@ function SensorFields({
   })
   const { errors } = form.formState
   return (
-    <form onSubmit={form.handleSubmit((v) => create.mutate(v))} className="grid gap-3 sm:grid-cols-3 sm:items-start" noValidate>
+    <form onSubmit={form.handleSubmit((v) => create.mutate(v))} className="grid gap-3 sm:grid-cols-2 sm:items-start" noValidate>
       <Field label="Tipo" htmlFor="s-type" error={errors.sensor_type_id?.message}>
         <NativeSelect id="s-type" {...form.register('sensor_type_id')}>
           <option value="">Seleccione…</option>
@@ -312,14 +307,10 @@ function SensorFields({
           ))}
         </NativeSelect>
       </Field>
-      <div className="sm:pt-6">
-        <Button type="submit" disabled={create.isPending}>
-          Agregar sensor
-        </Button>
-      </div>
-      <div className="sm:col-span-3">
+      <div className="col-span-full">
         <ErrorAlert error={create.error} />
       </div>
+      <FormActions submitLabel="Agregar sensor" pending={create.isPending} onCancel={onDone} />
     </form>
   )
 }
@@ -347,6 +338,16 @@ export function DevicesPage() {
   })
   const sensors = useSensors()
   const summary = useStationSummary()
+  const fogCollectors = useFogCollectors()
+  const tanks = useTanks()
+  const [editingDevice, setEditingDevice] = useState<Device | null>(null)
+  const [editingSensor, setEditingSensor] = useState<{ sensor: Sensor; device: Device } | null>(null)
+  const fogName = (id: number | null) => {
+    const f = fogCollectors.data?.find((x) => x.id === id)
+    return f ? `${f.code} — ${f.name}` : null
+  }
+  const fogCode = (id: number | null) => fogCollectors.data?.find((f) => f.id === id)?.code
+  const tankCode = (id: number | null) => tanks.data?.find((t) => t.id === id)?.code
   const [panel, setPanel] = useState<'device' | 'fog' | null>(null)
   const [sensorFor, setSensorFor] = useState<number | null>(null)
   const [secret, setSecret] = useState<DeviceWithKey | null>(null)
@@ -362,6 +363,7 @@ export function DevicesPage() {
       setAction(null)
     },
   })
+  const sensorDevice = devices.data?.find((d) => d.id === sensorFor)
   const closeAction = () => {
     setAction(null)
     rotate.reset()
@@ -376,12 +378,13 @@ export function DevicesPage() {
         description="Estaciones ESP32, sus credenciales y los sensores asociados."
         actions={
           <>
+            <HardwareDiagramButton />
             {canManage && (
             <>
-              <Button variant="outline" onClick={() => setPanel(panel === 'fog' ? null : 'fog')}>
+              <Button variant="outline" onClick={() => setPanel('fog')}>
                 <Plus /> Atrapanieblas
               </Button>
-              <Button onClick={() => setPanel(panel === 'device' ? null : 'device')}>
+              <Button onClick={() => setPanel('device')}>
                 <Plus /> Dispositivo
               </Button>
             </>
@@ -447,21 +450,42 @@ export function DevicesPage() {
           <p className="text-sm">Mientras esté inactivo, el servidor rechazará las mediciones que envíe.</p>
         </ConfirmDialog>
       )}
-      {panel && (
-        <Card className="mb-4">
-          <CardContent>
-            {panel === 'fog' ? (
-              <FogCollectorForm onDone={() => setPanel(null)} />
-            ) : (
-              <DeviceForm
-                onCreated={(r) => {
-                  setSecret(r)
-                  setPanel(null)
-                }}
-              />
-            )}
-          </CardContent>
-        </Card>
+      {panel === 'fog' && (
+        <FormDialog title="Nuevo atrapanieblas" description="Código, nombre, ubicación y área de malla." onClose={() => setPanel(null)}>
+          <FogCollectorForm onDone={() => setPanel(null)} />
+        </FormDialog>
+      )}
+      {panel === 'device' && (
+        <FormDialog
+          title="Nuevo dispositivo"
+          description="Al registrarlo se genera su API key, que se muestra una sola vez."
+          onClose={() => setPanel(null)}
+        >
+          <DeviceForm
+            onCancel={() => setPanel(null)}
+            onCreated={(r) => {
+              setSecret(r)
+              setPanel(null)
+            }}
+          />
+        </FormDialog>
+      )}
+      {editingDevice && <EditDeviceDialog device={editingDevice} onClose={() => setEditingDevice(null)} />}
+      {editingSensor && (
+        <EditSensorDialog sensor={editingSensor.sensor} device={editingSensor.device} onClose={() => setEditingSensor(null)} />
+      )}
+      {sensorDevice && (
+        <FormDialog
+          title={`Agregar sensor a ${sensorDevice.name}`}
+          description={`${sensorDevice.code}: el código debe coincidir con el que envía el firmware.`}
+          onClose={() => setSensorFor(null)}
+        >
+          <SensorForm
+            device={sensorDevice}
+            existingCodes={(sensors.data ?? []).filter((s) => s.device_id === sensorDevice.id).map((s) => s.code)}
+            onDone={() => setSensorFor(null)}
+          />
+        </FormDialog>
       )}
       <FilterToolbar kinds={['dispositivos']} keys={LIST_FILTERS} values={filters} onChange={setFilters} />
       <ErrorAlert error={devices.error ?? (action ? null : setStatus.error)} />
@@ -481,14 +505,18 @@ export function DevicesPage() {
                       {device.name} <LiveStatus status={device.status} station={station} />
                     </CardTitle>
                     <CardDescription>
-                      {device.code} · Firmware {device.firmware_version ?? '—'} · Última conexión{' '}
+                      {device.code} · Atrapanieblas {fogName(device.fog_collector_id) ?? 'sin asignar'} · Firmware{' '}
+                      {device.firmware_version ?? '—'} · Última conexión{' '}
                       {formatDateTime(station?.last_seen_at ?? device.last_seen_at)}
                       {station?.last_seen_at && station.connection !== 'al_dia' && ` (${relativeTime(station.last_seen_at)})`}
                     </CardDescription>
                   </div>
                   {canManage && (
                     <div className="flex flex-wrap gap-2">
-                      <Button size="sm" variant="outline" onClick={() => setSensorFor(sensorFor === device.id ? null : device.id)}>
+                      <Button size="sm" variant="outline" onClick={() => setEditingDevice(device)}>
+                        <Pencil /> Editar
+                      </Button>
+                      <Button size="sm" variant="outline" onClick={() => setSensorFor(device.id)}>
                         <Plus /> Sensor
                       </Button>
                       <Button
@@ -515,9 +543,6 @@ export function DevicesPage() {
                 </div>
               </CardHeader>
               <CardContent className="grid gap-4">
-                {sensorFor === device.id && (
-                  <SensorForm device={device} existingCodes={deviceSensors.map((s) => s.code)} onDone={() => setSensorFor(null)} />
-                )}
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -525,13 +550,15 @@ export function DevicesPage() {
                       <TableHead>Variable</TableHead>
                       <TableHead>Unidad / rango</TableHead>
                       <TableHead>Modelo</TableHead>
+                      <TableHead>Atrapanieblas / tanque</TableHead>
                       <TableHead>Estado</TableHead>
+                      {canManage && <TableHead />}
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {deviceSensors.length === 0 && (
                       <TableRow>
-                        <TableCell colSpan={5} className="text-muted-foreground">
+                        <TableCell colSpan={canManage ? 7 : 6} className="text-muted-foreground">
                           Sin sensores.
                         </TableCell>
                       </TableRow>
@@ -544,9 +571,20 @@ export function DevicesPage() {
                           {s.sensor_type.unit} [{s.sensor_type.min_value}, {s.sensor_type.max_value}]
                         </TableCell>
                         <TableCell>{s.model ?? '—'}</TableCell>
+                        <TableCell className="whitespace-normal">
+                          {fogCode(s.fog_collector_id) ?? '—'}
+                          {s.tank_id && <span className="text-muted-foreground"> · {tankCode(s.tank_id) ?? 'tanque'}</span>}
+                        </TableCell>
                         <TableCell>
                           <LiveStatus status={s.status} station={device.status === 'activo' ? station : undefined} />
                         </TableCell>
+                        {canManage && (
+                          <TableCell className="text-right">
+                            <Button size="sm" variant="ghost" onClick={() => setEditingSensor({ sensor: s, device })} aria-label={`Editar sensor ${s.code}`}>
+                              <Pencil /> Editar
+                            </Button>
+                          </TableCell>
+                        )}
                       </TableRow>
                     ))}
                   </TableBody>

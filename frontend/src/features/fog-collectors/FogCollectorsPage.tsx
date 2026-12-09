@@ -265,7 +265,9 @@ function FogCollectorCard({
               <Cpu className="size-4" aria-hidden /> Estaciones IoT
             </h3>
             {f.stations.length === 0 ? (
-              <p className="text-muted-foreground text-sm">Sin estación asociada.</p>
+              <p className="text-muted-foreground text-sm">
+                Sin estación asociada. Asígnela en «Dispositivos y sensores» con «Editar» en la estación.
+              </p>
             ) : (
               <ul className="grid gap-1.5">
                 {f.stations.map((s) => (

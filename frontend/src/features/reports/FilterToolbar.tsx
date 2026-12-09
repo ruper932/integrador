@@ -1,12 +1,20 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ChevronDown, Download, Eraser, SlidersHorizontal } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
 import { ErrorAlert, Field, NativeSelect, Notice } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useHasPermission } from "@/features/auth/useAuth";
 import { ReportCharts } from "@/features/reports/ReportCharts";
+import {
+  DateBoundsContext,
+  hasRangeErrors,
+  rangeErrors,
+  sourcesFor,
+  useDateBounds,
+  useDateBoundsContext,
+} from "@/features/reports/dateBounds";
 import {
   ReportFilterField,
   type FilterValues,
@@ -72,8 +80,19 @@ export function FilterToolbar({
   const visible = keys.filter(
     (k) => !PEOPLE_FILTERS.includes(k) || options.data,
   );
-  const set = (key: string, value: string) =>
-    onChange({ ...values, [key]: value });
+  // Varios cambios en el mismo evento (p. ej. un periodo frecuente fija «Desde» y «Hasta») se acumulan:
+  // cada llamada parte de la anterior y no de `values`, que todavía no se actualizó.
+  const pending = useRef<FilterValues | null>(null);
+  const set = (key: string, value: string) => {
+    const next = { ...(pending.current ?? values), [key]: value };
+    pending.current = next;
+    queueMicrotask(() => {
+      pending.current = null;
+    });
+    onChange(next);
+  };
+  // Las fechas válidas son las del rango con registros de los reportes del módulo.
+  const bounds = useDateBounds(sourcesFor(kinds));
   const applied = visible.filter((k) => isApplied(k, values)).length;
   // En pantallas angostas el panel empieza plegado para que la lista quede a la vista.
   const [open, setOpen] = useState(
@@ -87,7 +106,7 @@ export function FilterToolbar({
   const report = reports.find((r) => r.kind === kind) ?? reports[0];
 
   return (
-    <>
+    <DateBoundsContext.Provider value={bounds}>
       <Card className="mb-4" aria-labelledby="filtros-titulo">
         <CardContent className="grid gap-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -154,7 +173,7 @@ export function FilterToolbar({
         </CardContent>
       </Card>
       {report && <ReportCharts report={report} values={values} />}
-    </>
+    </DateBoundsContext.Provider>
   );
 }
 
@@ -237,9 +256,10 @@ export function ExportControls({
       ),
   });
   const missing = report.filters.filter((f) => f.required && !values[f.key]);
-  const badRange = Boolean(
-    values.date_from && values.date_to && values.date_from >= values.date_to,
-  );
+  // Con fechas fuera del rango con registros, futuras o invertidas no se exporta (el campo explica el motivo).
+  const bounds = useDateBoundsContext();
+  const usesDates = report.filters.some((f) => f.key === "date_range");
+  const badRange = usesDates && hasRangeErrors(rangeErrors(values, bounds));
   const id = `x-format-${report.kind}`;
   const formatSelect = (
     <NativeSelect

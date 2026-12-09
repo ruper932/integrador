@@ -41,6 +41,14 @@ class Repository[ModelT: Base]:
         self.session.flush()
         return entity
 
+    def bounds(self, column: Any, *where: Any) -> tuple[Any, Any]:
+        """Primer y último valor de una columna (p. ej. la fecha de los registros), o (None, None) si no hay filas."""
+        stmt = select(func.min(column), func.max(column))
+        if where:
+            stmt = stmt.where(*where)
+        first, last = self.session.execute(stmt).one()
+        return first, last
+
     def paginate(self, stmt: Select[Any], *, offset: int, limit: int) -> tuple[Sequence[Any], int]:
         total = self.session.scalar(select(func.count()).select_from(stmt.order_by(None).subquery())) or 0
         items = self.session.scalars(stmt.offset(offset).limit(limit)).unique().all()

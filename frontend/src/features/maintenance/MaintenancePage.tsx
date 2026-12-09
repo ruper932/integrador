@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
-import { Plus } from 'lucide-react'
+import { FileText, Plus } from 'lucide-react'
 import { useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 
+import { FormDialog } from '@/components/FormDialog'
 import { ErrorAlert, Field, Loading, NativeSelect, PageHeader, Pagination, StatusBadge } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -11,6 +12,7 @@ import { useHasPermission } from '@/features/auth/useAuth'
 import { IncidentStatusBadge } from '@/features/incidents/IncidentBits'
 import { FINAL_LABELS, MAINTENANCE_STATUS_LABELS, TYPE_LABELS } from '@/features/maintenance/labels'
 import { MaintenanceForm } from '@/features/maintenance/MaintenanceForm'
+import { MaintenanceReportsCard, SendReportForm } from '@/features/maintenance/MaintenanceReports'
 import { api } from '@/lib/api'
 import { FilterToolbar } from '@/features/reports/FilterToolbar'
 import { listParams } from '@/features/reports/params'
@@ -24,6 +26,17 @@ const LIST_FILTERS = ['date_range', 'device_id', 'maintenance_type', 'final_stat
 export function MaintenancePage() {
   const can = useHasPermission()
   const [showForm, setShowForm] = useState(false)
+  const [showReport, setShowReport] = useState(false)
+  // ?informe=<id> abre un informe (enlace desde el aviso de la campana).
+  const [params, setParams] = useSearchParams()
+  const openReport = Number(params.get('informe')) || null
+  const setOpenReport = (id: number | null) =>
+    setParams((p) => {
+      if (id === null) p.delete('informe')
+      else p.set('informe', String(id))
+      return p
+    })
+  const reportsVisible = can('mantenimiento.registrar') || can('mantenimiento.supervisar')
   const [offset, setOffset] = useState(0)
   const [status, setStatus] = useState<MaintenanceStatus | ''>('')
   const [filters, setFilters] = useState<FilterValues>({})
@@ -44,20 +57,43 @@ export function MaintenancePage() {
         actions={
           <>
             {can('mantenimiento.registrar') && (
-              <Button onClick={() => setShowForm(!showForm)}>
-                <Plus /> Registrar
-              </Button>
+              <>
+                <Button variant="outline" onClick={() => setShowReport(true)}>
+                  <FileText /> Enviar informe
+                </Button>
+                <Button onClick={() => setShowForm(true)}>
+                  <Plus /> Registrar
+                </Button>
+              </>
             )}
           </>
         }
       />
       {showForm && (
-        <Card className="mb-4">
-          <CardContent>
-            <MaintenanceForm onDone={() => setShowForm(false)} />
-          </CardContent>
-        </Card>
+        <FormDialog
+          size="lg"
+          title="Registrar mantenimiento"
+          description="Trabajo ya realizado sobre una estación o un sensor; los repuestos usados se descuentan del inventario."
+          onClose={() => setShowForm(false)}
+        >
+          <MaintenanceForm onDone={() => setShowForm(false)} onCancel={() => setShowForm(false)} />
+        </FormDialog>
       )}
+      {showReport && (
+        <FormDialog
+          size="xl"
+          title="Enviar informe a la dirección"
+          description="Parte de los filtros aplicados en esta pantalla: elija el periodo, revise los mantenimientos que finalizó, marque los que incluye y describa el trabajo. El director y el administrador reciben un aviso."
+          onClose={() => setShowReport(false)}
+        >
+          <SendReportForm
+            initialFilters={filters}
+            onDone={() => setShowReport(false)}
+            onCancel={() => setShowReport(false)}
+          />
+        </FormDialog>
+      )}
+      {reportsVisible && <MaintenanceReportsCard openId={openReport} onOpen={setOpenReport} />}
       <FilterToolbar
         kinds={['mantenimientos', 'inventario_consumo']}
         keys={LIST_FILTERS}

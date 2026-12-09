@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Archive, DatabaseBackup, Play } from 'lucide-react'
+import { Archive, DatabaseBackup, Play, Settings2 } from 'lucide-react'
 import { useState } from 'react'
 
 import { CardHead, ErrorAlert, Field, Loading, Notice, PageHeader } from '@/components/common'
+import { FormActions, FormDialog } from '@/components/FormDialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -16,7 +17,8 @@ import type { BackupPolicy, BackupsOverview } from '@/types/api'
 
 const KEY = ['admin', 'backups']
 
-function PolicyCard({ policy }: { policy: BackupPolicy }) {
+/** Configuración de una política en ventana: frecuencia, compresión, retención y si está activa. */
+function PolicySettings({ policy, onClose }: { policy: BackupPolicy; onClose: () => void }) {
   const qc = useQueryClient()
   const [form, setForm] = useState<FormState>({
     enabled: policy.enabled,
@@ -40,14 +42,62 @@ function PolicyCard({ policy }: { policy: BackupPolicy }) {
           retention_days: form.retention_days === '' ? null : Number(form.retention_days),
         })
       ).data,
-    onSuccess: (data) => qc.setQueryData(KEY, data),
+    onSuccess: (data) => {
+      qc.setQueryData(KEY, data)
+      onClose()
+    },
   })
+  const set = (key: keyof FormState, value: string | boolean) => setForm((f) => ({ ...f, [key]: value }))
+  const id = (name: string) => `bk-${policy.code}-${name}`
+
+  return (
+    <FormDialog
+      title={`Configurar: ${policy.name}`}
+      description="El servicio de respaldo aplica los cambios en el próximo minuto."
+      busy={save.isPending}
+      onClose={onClose}
+    >
+      <form
+        className="grid gap-3 sm:grid-cols-2"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (Object.keys(errors).length === 0) save.mutate()
+        }}
+      >
+        <Field label="Respaldar cada (horas)" htmlFor={id('interval')} error={errors.interval_hours} hint="24 = una vez al día">
+          <Input id={id('interval')} type="number" min={1} max={720} value={form.interval_hours} onChange={(e) => set('interval_hours', e.target.value)} />
+        </Field>
+        <Field label="Comprimir después de (días)" htmlFor={id('compress')} error={errors.compress_after_days} hint="Los recientes quedan sin comprimir">
+          <Input id={id('compress')} type="number" min={1} max={365} value={form.compress_after_days} onChange={(e) => set('compress_after_days', e.target.value)} />
+        </Field>
+        <Field label="Eliminar después de (días)" htmlFor={id('retention')} error={errors.retention_days} hint="Vacío: conservar siempre">
+          <Input id={id('retention')} type="number" min={2} max={3650} value={form.retention_days} placeholder="Conservar siempre" onChange={(e) => set('retention_days', e.target.value)} />
+        </Field>
+        <label htmlFor={id('enabled')} className="flex items-center gap-2 self-center text-sm">
+          <Checkbox id={id('enabled')} checked={form.enabled} onCheckedChange={(c) => set('enabled', c === true)} />
+          Respaldo automático activo
+        </label>
+        <div className="col-span-full">
+          <ErrorAlert error={save.error} />
+        </div>
+        <FormActions
+          submitLabel="Guardar cambios"
+          pending={save.isPending}
+          disabled={!changed || Object.keys(errors).length > 0}
+          onCancel={onClose}
+        />
+      </form>
+    </FormDialog>
+  )
+}
+
+function PolicyCard({ policy }: { policy: BackupPolicy }) {
+  const qc = useQueryClient()
+  const [editing, setEditing] = useState(false)
   const runNow = useMutation({
     mutationFn: async () => (await api.post<BackupsOverview>(`/admin/backups/${policy.code}/run`)).data,
     onSuccess: (data) => qc.setQueryData(KEY, data),
   })
-  const set = (key: keyof FormState, value: string | boolean) => setForm((f) => ({ ...f, [key]: value }))
-  const id = (name: string) => `bk-${policy.code}-${name}`
   const pending = policy.requested_at && (!policy.last_ok || policy.requested_at > policy.last_ok.started_at)
 
   return (
@@ -60,6 +110,16 @@ function PolicyCard({ policy }: { policy: BackupPolicy }) {
           </span>
         }
         subtitle={policy.description}
+        actions={
+          <>
+            <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
+              <Settings2 /> Configurar
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => runNow.mutate()} disabled={!policy.enabled || Boolean(pending) || runNow.isPending}>
+              <Play /> Respaldar ahora
+            </Button>
+          </>
+        }
       />
       <CardContent className="grid gap-4">
         <dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
@@ -82,43 +142,18 @@ function PolicyCard({ policy }: { policy: BackupPolicy }) {
             <dd>{formatBytes(policy.stored_bytes)}</dd>
           </div>
         </dl>
+        <p className="text-muted-foreground text-xs">
+          Se comprimen después de {policy.compress_after_days} días;{' '}
+          {policy.retention_days === null ? 'se conservan siempre' : `se eliminan después de ${policy.retention_days} días`}.
+        </p>
         {policy.last_error && (
           <Notice tone="danger" title={`Falló el último intento (${formatDateTime(policy.last_error.started_at)})`}>
             {policy.last_error.detail ?? 'Sin detalle.'} Se reintentará en unos minutos.
           </Notice>
         )}
-        <form
-          className="grid gap-3 border-t pt-4 sm:grid-cols-2 lg:grid-cols-4"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (Object.keys(errors).length === 0) save.mutate()
-          }}
-        >
-          <Field label="Respaldar cada (horas)" htmlFor={id('interval')} error={errors.interval_hours} hint="24 = una vez al día">
-            <Input id={id('interval')} type="number" min={1} max={720} value={form.interval_hours} onChange={(e) => set('interval_hours', e.target.value)} />
-          </Field>
-          <Field label="Comprimir después de (días)" htmlFor={id('compress')} error={errors.compress_after_days} hint="Los recientes quedan sin comprimir">
-            <Input id={id('compress')} type="number" min={1} max={365} value={form.compress_after_days} onChange={(e) => set('compress_after_days', e.target.value)} />
-          </Field>
-          <Field label="Eliminar después de (días)" htmlFor={id('retention')} error={errors.retention_days} hint="Vacío: conservar siempre">
-            <Input id={id('retention')} type="number" min={2} max={3650} value={form.retention_days} placeholder="Conservar siempre" onChange={(e) => set('retention_days', e.target.value)} />
-          </Field>
-          <label htmlFor={id('enabled')} className="flex items-center gap-2 self-center text-sm">
-            <Checkbox id={id('enabled')} checked={form.enabled} onCheckedChange={(c) => set('enabled', c === true)} />
-            Respaldo automático activo
-          </label>
-          <div className="flex flex-wrap gap-2 sm:col-span-2 lg:col-span-4">
-            <Button type="submit" disabled={!changed || Object.keys(errors).length > 0 || save.isPending}>
-              {save.isPending ? 'Guardando…' : 'Guardar cambios'}
-            </Button>
-            <Button type="button" variant="outline" onClick={() => runNow.mutate()} disabled={!policy.enabled || Boolean(pending) || runNow.isPending}>
-              <Play /> Respaldar ahora
-            </Button>
-          </div>
-        </form>
-        <ErrorAlert error={save.error ?? runNow.error} />
-        {save.isSuccess && !changed && <Notice tone="success">Configuración guardada. El servicio de respaldo la aplica en el próximo minuto.</Notice>}
+        <ErrorAlert error={runNow.error} />
       </CardContent>
+      {editing && <PolicySettings policy={policy} onClose={() => setEditing(false)} />}
     </Card>
   )
 }

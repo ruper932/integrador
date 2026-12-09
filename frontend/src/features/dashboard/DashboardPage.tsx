@@ -24,6 +24,7 @@ import { SeriesChart, seriesSummary } from '@/features/dashboard/SeriesChart'
 import { api } from '@/lib/api'
 import { connectionBadge } from '@/features/devices/api'
 import { ExportControls, useModuleReports } from '@/features/reports/FilterToolbar'
+import { WeeklyWaterCard } from '@/features/ml/WeeklyWaterCard'
 import { formatDateTime, formatNumber, relativeTime } from '@/lib/format'
 import type { Bucket, DashboardSummary, InventoryItem, LatestValue, Series } from '@/types/api'
 
@@ -159,6 +160,8 @@ export function DashboardPage() {
           conexión o la alimentación de la estación.
         </Notice>
       )}
+
+      <WeeklyWaterCard className="mb-5" />
 
       <section aria-label="Indicadores principales" className="mb-5 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <StatCard

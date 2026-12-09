@@ -3,10 +3,10 @@ import { CheckCircle2, CircleDashed, Loader2, Usb, XCircle } from 'lucide-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 
-import { CardHead, Field, NativeSelect, Notice } from '@/components/common'
+import { Field, NativeSelect, Notice } from '@/components/common'
+import { FormDialog } from '@/components/FormDialog'
 import { PasswordInput } from '@/components/PasswordInput'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { refreshStations, useDevices } from '@/features/devices/api'
 import { api, errorMessage } from '@/lib/api'
@@ -52,8 +52,11 @@ function StepIcon({ state }: { state: StepState }) {
   return <CircleDashed className="text-muted-foreground size-4" aria-hidden />
 }
 
-/** Primera instalación por USB desde el navegador: firmware + configuración de la estación. */
-export function FirstInstallCard({ releases }: { releases: FirmwareRelease[] }) {
+/**
+ * Primera instalación por USB desde el navegador: firmware + configuración de la estación. Se abre en una
+ * ventana que no se puede cerrar mientras se escribe en el ESP32 (cortarla dejaría la placa sin firmware).
+ */
+export function FirstInstallDialog({ releases, onClose }: { releases: FirmwareRelease[]; onClose: () => void }) {
   const qc = useQueryClient()
   const devices = useDevices()
   const support = serialSupport()
@@ -182,12 +185,14 @@ export function FirstInstallCard({ releases }: { releases: FirmwareRelease[] }) 
   }
 
   return (
-    <Card>
-      <CardHead
-        title="Primera instalación por USB"
-        subtitle="Para un ESP32 nuevo: escribe la versión elegida y deja la estación configurada, sin herramientas en la PC."
-      />
-      <CardContent className="grid gap-4">
+    <FormDialog
+      size="lg"
+      busy={busy}
+      title="Primera instalación por USB"
+      description="Para un ESP32 nuevo: escribe la versión elegida y deja la estación configurada, sin herramientas en la PC."
+      onClose={onClose}
+    >
+      <div className="grid gap-4">
         {support !== 'ok' ? (
           <Notice tone="warning" title="Este navegador no puede usar el puerto USB">
             {SUPPORT_HELP[support]}
@@ -285,7 +290,7 @@ export function FirstInstallCard({ releases }: { releases: FirmwareRelease[] }) 
             )}
           </>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </FormDialog>
   )
 }

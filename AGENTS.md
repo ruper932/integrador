@@ -8,6 +8,24 @@ Caso de estudio: Centro de Educación Alternativa “Ildefonso de las Muñecas�
 
 El sistema opera principalmente en una red local institucional. No debe asumirse conectividad permanente a Internet ni disponibilidad de servicios externos.
 
+## Documentos de referencia
+
+Este archivo es la fuente de verdad de las reglas. Los demás documentos lo complementan:
+
+| Documento | Qué contiene | Cuándo leerlo |
+|---|---|---|
+| [tareas.md](tareas.md) | **Pendiente** (único lugar con tareas abiertas) e historial de lo realizado | Antes de empezar una tarea y al terminarla (actualizarlo) |
+| [DESIGN.md](DESIGN.md) | Guía visual vigente del frontend: paleta, tipografía y componentes | Antes de tocar la interfaz |
+| [docs/decisiones.md](docs/decisiones.md) | Decisiones técnicas con su fecha y motivo | Antes de cambiar algo ya decidido |
+| [context/modelo_machine_learning.md](context/modelo_machine_learning.md) | El único modelo de ML: qué predice, variables, evaluación y estado | Antes de tocar predicciones o el modelo |
+| [docs/modelo_titicachi.md](docs/modelo_titicachi.md) | Datos, fórmula física y métricas del modelo `titicachi-0.2.0` | Para cifras exactas del modelo |
+| [docs/normas_documentacion.md](docs/normas_documentacion.md) | Formato del informe, APA 6 y convenciones de redacción | Antes de escribir documentación o el informe |
+| [docs/arquitectura.md](docs/arquitectura.md), [docs/casos_de_uso.md](docs/casos_de_uso.md) | Arquitectura y casos de uso | Para el informe y los diagramas |
+| [firmware/README.md](firmware/README.md), [docs/conexiones_sensores_esp32.md](docs/conexiones_sensores_esp32.md) | Firmware del ESP32 y cableado de sensores | Antes de tocar el firmware o el hardware |
+| [context/requerimientos_atrapanieblas.md](context/requerimientos_atrapanieblas.md), [context/observaciones_atrapanieblas.md](context/observaciones_atrapanieblas.md) | Antecedentes: resumen del documento original y revisión del 2026-10-20 | Solo como contexto; si contradicen este archivo, manda este archivo |
+
+Al terminar un cambio: registrar la tarea en `tareas.md`, la decisión en `docs/decisiones.md` si la hubo, y actualizar este archivo si cambió una regla, un endpoint o una tabla.
+
 ## Objetivo del sistema
 
 Desarrollar un sistema IoT de monitoreo de agua captada mediante atrapanieblas con predicción de volumen basada en machine learning, para generar información sobre el comportamiento de la captación y apoyar la planificación del riego.
@@ -190,6 +208,7 @@ atrapanieblas/
 │   │   ├── app/
 │   │   ├── components/
 │   │   ├── features/
+│   │   ├── hooks/
 │   │   ├── lib/
 │   │   └── types/
 │   ├── package.json
@@ -199,7 +218,12 @@ atrapanieblas/
 ├── notebooks/
 ├── deployment/
 ├── docs/
+├── context/           (antecedentes y documento del modelo para agentes)
 ├── compose.yaml
+├── iniciar.sh         (desarrollo local; iniciar_red.sh lo expone a la red para las estaciones)
+├── AGENTS.md
+├── DESIGN.md
+├── tareas.md
 └── README.md
 ```
 
@@ -279,6 +303,9 @@ Reglas:
 - Cada predicción debe registrar fecha, variables utilizadas, resultado, versión del modelo y estado.
 - El modelo debe poder compararse con el volumen real registrado.
 - El reentrenamiento debe ser un proceso controlado y documentado, no una operación automática sin validación.
+- Mientras no haya volumen medido, el clima y el volumen de entrenamiento, simulación y demostración salen de una sola fuente: NASA POWER de Titicachi y la fórmula física de `backend/app/business/ml/physical_volume.py`.
+- La previsión semanal (`GET /api/v1/ml/outlook`) usa el modelo solo para hoy; los días siguientes son la climatología de Titicachi ajustada por la última semana, y se muestra así.
+- Una predicción guardada solo se recalcula con `record-predictions --recalcular` (queda en auditoría).
 
 ### 5. Reportes
 
@@ -296,6 +323,7 @@ Los reportes deben generarse desde el backend. El frontend solo solicita y desca
 - Cada reporte calcula su resumen y sus gráficos a partir de sus mismas filas (`report_charts.py`), así la pantalla, el Excel y el PDF coinciden con el detalle exportado.
 - Los módulos muestran esos gráficos con `GET /api/v1/reports/charts` (mismos filtros y permisos que la exportación; no se registra como exportación en auditoría).
 - El análisis estadístico también se exporta (`report=analisis`), con cada sección según los permisos del usuario.
+- Los filtros de fecha solo admiten el rango con registros de su módulo (`GET /api/v1/reports/date-bounds`, según los permisos del usuario); un rango invertido se rechaza en todos los listados (`rules/dates.py`).
 
 ### 6. Inventario de repuestos IoT
 
@@ -360,6 +388,22 @@ Reglas:
 - La salida debe reducir el stock disponible.
 - El mantenimiento debe quedar asociado al dispositivo o sensor atendido.
 - No se debe permitir registrar un repuesto inexistente o sin stock suficiente.
+- El personal de mantenimiento envía al director un informe de los mantenimientos que finalizó (`maintenance_reports`): parte de los filtros aplicados en la pantalla (periodo, dispositivo, tipo, estado final y origen), revisa la vista previa (`GET /api/v1/maintenance-reports/preview`, que avisa lo ya informado), marca los que incluye y completa asunto, resumen del trabajo, problemas encontrados, recomendaciones y pendientes. El periodo admite días entre hace 365 días y hoy («desde» ≤ «hasta»), validado en el backend y en el formulario. El informe guarda los mantenimientos elegidos y los filtros, y no cambia después de enviado. El director y el administrador reciben un aviso, lo consultan (filtros: responsable, periodo y texto) y lo descargan en PDF (generado en el backend); cada técnico ve solo los suyos.
+
+### 8. Incidencias
+
+- Un docente o el director reporta una situación (título, descripción, prioridad, lugar y, opcionalmente, dispositivo y sensor).
+- El sistema abre incidencias automáticas: estación «Sin conexión» según la regla de conexión (prioridad alta) o un sensor con `AUTO_INCIDENT_ANOMALY_THRESHOLD` lecturas rechazadas en `AUTO_INCIDENT_ANOMALY_WINDOW_HOURS` (prioridad media). No se duplica una causa mientras haya una sin finalizar.
+- Flujo: mantenimiento acepta (crea el mantenimiento) → en progreso → finaliza con el trabajo y los repuestos (salida de inventario; sin stock no se finaliza). Solo el personal asignado avanza; dos técnicos no pueden aceptar el mismo reporte.
+- Alerta de prioridad alta: bloquea la interfaz de los usuarios avisados hasta «Revisar alerta». Prioridad media: recordatorio que se puede posponer 15 min.
+- Avisos internos (`notifications`) en cada etapa, sin servicios externos. Permisos `incidencias.reportar`, `incidencias.atender` e `incidencias.supervisar`; cada etapa queda en auditoría.
+
+### 9. Reubicación de atrapanieblas
+
+- Se solicita con motivo, descripción y un lugar sugerido opcional; se guarda la ubicación de origen.
+- Flujo: mantenimiento acepta → inicia → finaliza con la nueva ubicación (y la orientación de la malla, si cambia); el atrapanieblas y sus estaciones pasan a esa ubicación con historial (`device_locations`). Antes de iniciar puede rechazarla con un motivo.
+- Una sola solicitud en curso por atrapanieblas; el atrapanieblas debe estar activo y el destino debe ser una ubicación activa distinta. Mientras hay una en curso, la edición directa no puede cambiar la ubicación ni desactivar el atrapanieblas.
+- Permisos `reubicaciones.solicitar`, `reubicaciones.atender` y `reubicaciones.supervisar`; avisos y auditoría en cada etapa.
 
 ## Roles y permisos
 
@@ -376,33 +420,54 @@ Puede:
 - Gestionar respaldos.
 - Acceder a configuración técnica.
 
-### Director o docente
+### Director
 
 Puede:
 
-- Consultar dashboard.
-- Consultar históricos.
-- Consultar predicciones.
-- Consultar comparativas real vs. estimado.
-- Generar reportes.
-- Consultar inventario.
-- Registrar mantenimientos, si se le asigna el permiso correspondiente.
+- Consultar dashboard, históricos y análisis estadístico.
+- Consultar predicciones y comparativas real vs. estimado, y generar predicciones.
+- Generar y exportar reportes.
+- Consultar inventario, dispositivos y mantenimientos.
+- Recibir y consultar los informes de mantenimiento del personal.
+- Reportar incidencias y supervisar todas.
+- Solicitar reubicaciones de atrapanieblas y supervisar todas.
 
-### Observador
+No puede administrar usuarios, modificar hardware ni inventario, ni registrar mantenimientos.
 
-Puede:
+### Docente (observador)
+
+Es el rol de solo consulta. Puede:
 
 - Consultar dashboard.
 - Consultar históricos autorizados.
-- Consultar reportes autorizados.
+- Consultar predicciones y la estimación de volumen.
+- Consultar dispositivos y atrapanieblas.
+- Consultar reportes autorizados (no los genera).
+- Avisar una falla: reportar incidencias y solicitar reubicaciones, y seguir solo las propias (no las atiende).
 
 No puede:
 
 - Administrar usuarios.
 - Modificar configuración de hardware.
 - Registrar mediciones.
-- Modificar inventario.
+- Consultar ni modificar inventario.
+- Registrar mantenimientos.
+- Generar reportes ni ver el análisis estadístico.
 - Aprobar recuperaciones de cuenta.
+
+### Mantenimiento
+
+Personal de campo. Puede:
+
+- Consultar dashboard y dispositivos.
+- Recibir, aceptar y atender incidencias.
+- Registrar mantenimientos (con su salida de repuestos).
+- Enviar al director informes de los mantenimientos realizados (el administrador también los ve).
+- Consultar inventario.
+- Ejecutar reubicaciones de atrapanieblas.
+- Cargar y asignar versiones de firmware.
+
+La asignación inicial de permisos se carga con Alembic; el administrador puede modificarla desde «Usuarios y permisos».
 
 ## Seguridad para sistema offline rural
 
@@ -473,6 +538,8 @@ Reglas:
 - La contraseña Wi-Fi precargada (`STATION_WIFI_PASSWORD` en `.env`) solo se envía al ESP32; la API no la devuelve en ninguna consulta.
 - Antes de instalar por USB una versión nueva, debe cargarse y asignarse en el sistema, para que la actualización por red no vuelva a una versión anterior.
 - Cada versión cargada debe aumentar `FIRMWARE_VERSION` en `firmware/include/config.h`.
+- La actualización por Wi-Fi (OTA) se asigna «ahora» o programada (`devices.firmware_scheduled_at`, de 5 minutos a 90 días desde el momento de programarla, con zona horaria; `rules/firmware.py`). Antes de esa fecha `GET /api/v1/iot/firmware` no entrega la imagen. La respuesta de cada lote lleva `firmware_update` para que la estación (firmware 0.3.6 o posterior) consulte la versión sin esperar su revisión horaria. El servidor nunca empuja la imagen: la pide el ESP32 con su credencial.
+- El estado de la actualización lo calcula una sola regla (`update_state` en `rules/firmware.py`): sin asignar, programada, en espera, actualizando (descargó la imagen y aún no informa la versión nueva), reintentando (pasaron 10 min sin confirmarla) o actualizada (ya ejecuta la versión asignada; se guarda cuándo terminó). Lo usan la API (`firmware_update_state`) y el WebSocket; mientras está «actualizando» no se repite el aviso `firmware_update`.
 
 ### Seguridad del servidor local
 
@@ -525,52 +592,94 @@ Ejemplos de validación:
 - Respuestas de error consistentes.
 - Documentación automática mediante OpenAPI en `/docs`.
 
-Endpoints base esperados:
+Endpoints implementados (la referencia completa, con esquemas y permisos, es `/docs`):
 
 ```text
+# Salud
 GET    /api/v1/health
 GET    /api/v1/health/db
 
+# Autenticación y perfil
 POST   /api/v1/auth/login
 POST   /api/v1/auth/logout
 GET    /api/v1/auth/me
+PUT    /api/v1/auth/me/profile
+POST   /api/v1/auth/change-password
 
+# Recuperación de cuenta
 POST   /api/v1/auth/recovery-requests
 GET    /api/v1/admin/recovery-requests
 POST   /api/v1/admin/recovery-requests/{id}/approve
 POST   /api/v1/admin/recovery-requests/{id}/reject
 
+# Usuarios, roles, permisos y catálogos
 GET    /api/v1/users
 POST   /api/v1/users
 GET    /api/v1/users/{id}
 PUT    /api/v1/users/{id}
 DELETE /api/v1/users/{id}
+POST   /api/v1/users/{id}/reset-password
+GET    /api/v1/roles
+POST   /api/v1/roles
+PUT    /api/v1/roles/{id}
+GET    /api/v1/permissions
+GET    /api/v1/catalogs/academic-levels
+GET    /api/v1/catalogs/positions
+GET    /api/v1/catalogs/institutions
+POST   /api/v1/catalogs/institutions
+PUT    /api/v1/catalogs/institutions/{id}
 
+# Auditoría y respaldos
+GET    /api/v1/admin/audit-logs
+GET    /api/v1/admin/backups
+PUT    /api/v1/admin/backups/{code}
+POST   /api/v1/admin/backups/{code}/run
+
+# Infraestructura física (cada una: GET y POST en la colección; GET, PUT y DELETE en /{id})
+       /api/v1/locations
+       /api/v1/fog-collectors
+       /api/v1/tanks
+       /api/v1/greenhouses
+GET    /api/v1/fog-collectors/overview
+
+# Dispositivos y sensores
 GET    /api/v1/devices
 POST   /api/v1/devices
 GET    /api/v1/devices/{id}
 PUT    /api/v1/devices/{id}
 DELETE /api/v1/devices/{id}
-
+POST   /api/v1/devices/{id}/credentials
+GET    /api/v1/sensor-types
 GET    /api/v1/sensors
 POST   /api/v1/sensors
 GET    /api/v1/sensors/{id}
 PUT    /api/v1/sensors/{id}
 DELETE /api/v1/sensors/{id}
 
+# Mediciones, dashboard y tiempo real
 POST   /api/v1/iot/measurements/batch
 WS     /api/v1/ws/estaciones
 GET    /api/v1/measurements
 GET    /api/v1/dashboard/summary
 GET    /api/v1/dashboard/series
+GET    /api/v1/dashboard/live
 
+# Predicción
 POST   /api/v1/predictions
 GET    /api/v1/predictions
 GET    /api/v1/predictions/comparison
+GET    /api/v1/ml/provisional
+GET    /api/v1/ml/outlook
 
-GET    /api/v1/reports/export
+# Reportes y análisis
+GET    /api/v1/reports/catalog
+GET    /api/v1/reports/filter-options
+GET    /api/v1/reports/date-bounds
 GET    /api/v1/reports/charts
+GET    /api/v1/reports/export
+GET    /api/v1/analysis
 
+# Firmware
 GET    /api/v1/firmware/releases
 POST   /api/v1/firmware/releases
 PUT    /api/v1/firmware/assignments
@@ -581,73 +690,115 @@ GET    /api/v1/firmware/station-defaults
 POST   /api/v1/firmware/first-install
 GET    /api/v1/iot/firmware
 
-GET    /api/v1/admin/backups
-PUT    /api/v1/admin/backups/{code}
-POST   /api/v1/admin/backups/{code}/run
-
+# Inventario
 GET    /api/v1/inventory/categories
 POST   /api/v1/inventory/categories
-
+GET    /api/v1/inventory/movement-types
 GET    /api/v1/inventory/items
 POST   /api/v1/inventory/items
 GET    /api/v1/inventory/items/{id}
 PUT    /api/v1/inventory/items/{id}
 DELETE /api/v1/inventory/items/{id}
-
 POST   /api/v1/inventory/items/{id}/movements
 GET    /api/v1/inventory/items/{id}/movements
-
 GET    /api/v1/inventory/alerts/low-stock
 GET    /api/v1/inventory/reports/stock
 GET    /api/v1/inventory/reports/movements
+GET    /api/v1/inventory/periods
+POST   /api/v1/inventory/periods
+GET    /api/v1/inventory/periods/{id}
+PUT    /api/v1/inventory/periods/{id}/counts
+POST   /api/v1/inventory/periods/{id}/close
 
+# Mantenimiento e informes
 GET    /api/v1/maintenance
 POST   /api/v1/maintenance
 GET    /api/v1/maintenance/{id}
+GET    /api/v1/maintenance-reports/preview
+POST   /api/v1/maintenance-reports
+GET    /api/v1/maintenance-reports
+GET    /api/v1/maintenance-reports/{id}
+GET    /api/v1/maintenance-reports/{id}/pdf
+
+# Incidencias, reubicaciones y avisos
+GET    /api/v1/incidents
+POST   /api/v1/incidents
+GET    /api/v1/incidents/summary
+GET    /api/v1/incidents/alerts
+GET    /api/v1/incidents/{id}
+POST   /api/v1/incidents/{id}/review
+POST   /api/v1/incidents/{id}/accept
+POST   /api/v1/incidents/{id}/start
+POST   /api/v1/incidents/{id}/finish
+GET    /api/v1/relocations
+POST   /api/v1/relocations
+GET    /api/v1/relocations/summary
+GET    /api/v1/relocations/{id}
+POST   /api/v1/relocations/{id}/accept
+POST   /api/v1/relocations/{id}/start
+POST   /api/v1/relocations/{id}/finish
+POST   /api/v1/relocations/{id}/reject
+GET    /api/v1/notifications
+POST   /api/v1/notifications/{id}/read
+POST   /api/v1/notifications/read-all
 ```
 
-## Modelo de datos mínimo
+Todo endpoint nuevo se agrega a esta lista.
+
+## Modelo de datos
+
+Las tablas existentes (cambios solo con Alembic). Las marcadas con * forman el modelo de datos mínimo original.
 
 ### Seguridad y administración
 
-- `users`
-- `roles`
-- `user_roles`
-- `audit_logs`
-- `account_recovery_requests`
+- `users`*, `user_sessions`, `user_profiles`, `user_degrees`
+- `roles`*, `user_roles`*, `permissions`, `role_permissions`
+- `audit_logs`*
+- `account_recovery_requests`*
+- Catálogos: `academic_levels`, `institutions`, `positions`
+- Respaldos: `backup_policies`, `backup_runs`
 
 ### Infraestructura física
 
-- `locations`
-- `fog_collectors`
-- `tanks`
-- `greenhouses`
+- `locations`*
+- `fog_collectors`*
+- `tanks`*
+- `greenhouses`*
 
 ### IoT
 
-- `devices`
-- `device_credentials`
-- `device_locations`
-- `sensors`
-- `sensor_types`
-- `sensor_readings`
-- `measurement_batches`
-- `sensor_calibrations`
+- `devices`*
+- `device_credentials`*
+- `device_locations`*
+- `sensors`*
+- `sensor_types`*
+- `sensor_readings`*
+- `measurement_batches`*
+- `sensor_calibrations`* (sin API ni pantalla todavía)
+- `firmware_releases`
 
 ### Machine learning
 
-- `ml_models`
-- `predictions`
+- `ml_models`*
+- `predictions`*
 
 ### Inventario y mantenimiento
 
-- `inventory_categories`
-- `inventory_items`
-- `inventory_item_compatibility`
-- `inventory_movement_types`
-- `inventory_movements`
-- `maintenance_records`
-- `maintenance_items`
+- `inventory_categories`*
+- `inventory_items`*
+- `inventory_item_compatibility`*
+- `inventory_movement_types`*
+- `inventory_movements`*
+- `inventory_periods`, `inventory_counts`, `inventory_period_balances`
+- `maintenance_records`*
+- `maintenance_items`*
+- `maintenance_reports`
+
+### Procesos
+
+- `incident_reports`
+- `fog_collector_relocations`
+- `notifications`
 
 ## Reglas de negocio prioritarias
 
@@ -738,6 +889,8 @@ Una funcionalidad se considera completa cuando:
 - Está documentada suficientemente para su mantenimiento.
 
 ## Prioridad de implementación
+
+Orden en que se construyó el sistema. Las 13 fases están completas; lo que falta está en la sección «Pendiente» de `tareas.md`.
 
 1. Configuración base del backend y base de datos.
 2. Autenticación, usuarios, roles y auditoría.

@@ -1,7 +1,8 @@
 # Normas de la documentación del proyecto
 
 Reúne las reglas que se han seguido hasta ahora en la documentación: el formato del informe final
-(`docs/Documentos/informe final.docx`, revisado el 2026-11-26), las normas APA 7 para citas y referencias,
+(`docs/Documentos/informe final.docx`, revisado el 2026-11-29), las normas APA 6 para citas, referencias,
+figuras y tablas,
 las convenciones de redacción y las reglas de negocio que el informe y los `.md` deben respetar. Sirve para
 que todo texto, tabla o figura nueva sea coherente con lo ya escrito.
 
@@ -31,7 +32,7 @@ este documento debe actualizarse.
 | Alineación | Justificada |
 | Listas | Estilo «Párrafo de lista», sangría izquierda de 1,27 cm |
 
-### Títulos (niveles APA 7, todos Arial 12 pt, negrita, negro, doble espacio)
+### Títulos (todos Arial 12 pt, negrita, negro, doble espacio)
 
 | Nivel (estilo de Word) | Uso en el informe | Formato |
 |---|---|---|
@@ -58,34 +59,36 @@ este documento debe actualizarse.
    de predicción se documenta con las fases de CRISP-DM (ver
    [aporte_ingenieril.md](aporte_ingenieril.md#8-metodología-crisp-dm)).
 
-### Figuras y tablas
+### Figuras y tablas (APA 6)
 
-Así está aplicado en el informe (70 figuras y 55 tablas a la fecha):
+Así está aplicado en el informe (48 figuras y 55 tablas a la fecha):
 
 ```text
-            [ figura o tabla ]
-   Figura 12. Diagrama de despliegue del sistema.        ← leyenda, centrada, debajo
-          Fuente: Elaboración propia.                     ← fuente, centrada, línea siguiente
+   Tabla 12                                              ← número, sin cursiva, ENCIMA de la tabla
+   Requerimientos funcionales                            ← título en cursiva (salto de línea, sin punto)
+            [ tabla ]
+   Nota. Elaboración propia.                             ← nota debajo; «Nota.» en cursiva
+
+            [ figura ]
+   Figura 12. Diagrama de despliegue del sistema.        ← «Figura 12.» en cursiva y descripción, DEBAJO
+   Nota. Elaboración propia.                             ← nota; «Nota.» en cursiva
 ```
 
-- **Leyenda:** estilo «Descripción», Arial 11 pt, centrada, interlineado sencillo, debajo del objeto.
-  Formato `Figura N. Título.` o `Tabla N. Título.`, con punto final.
+- **Leyendas:** estilo «Caption», Arial 11 pt, centradas, interlineado sencillo.
 - **Numeración:** automática con el campo de Word `SEQ Figura` / `SEQ Tabla` (Referencias → Insertar
-  título). Nunca escribir el número a mano: así se actualizan los índices.
-- **Fuente** (línea siguiente, centrada):
-  - `Fuente: Elaboración propia.`
-  - `Fuente: Elaboración propia con base en Autor (año).` cuando se adapta otra obra.
-  - `Fuente: Elaboración propia con datos de NASA POWER (NASA Langley Research Center, 2026).` cuando el
-    gráfico usa datos de terceros.
+  título; en tablas, posición «encima»). Nunca escribir el número a mano: así se actualizan los índices.
+- **Nota** (párrafo siguiente, centrado, 12 pt después):
+  - `Nota. Elaboración propia.`
+  - `Nota. Elaboración propia con base en Autor (año).` cuando se adapta otra obra.
+  - `Nota. Elaboración propia con datos de NASA POWER.` cuando el gráfico usa datos de terceros.
 - Toda figura o tabla se menciona en el texto antes de aparecer («la Figura 12 muestra…») y va seguida de
   un párrafo que la interprete.
 - Las figuras no llevan título dentro de la imagen (lo da la leyenda). Los gráficos del modelo están en
-  [figuras/](figuras/README.md) con su leyenda y fuente sugeridas.
+  [figuras/](figuras/README.md); los diagramas UML, en [diagramas/](diagramas/README.md) (estilo StarUML:
+  relleno blanco, líneas negras, Arial).
 - Imágenes a 300 ppp como mínimo, ancho máximo de 16 cm (ancho útil de la página).
-
-> APA 7 coloca el número y el título **encima** de la figura o tabla. El informe usa la leyenda
-> **debajo**, criterio ya aplicado en todo el documento; se mantiene así por coherencia salvo que el
-> docente indique lo contrario.
+- Los diagramas de clases (alto y bajo nivel) y el diagrama físico son **un solo diagrama cada uno**; la
+  versión a escala completa queda en `docs/diagramas/datos_uml.drawio`.
 
 ### Ecuaciones
 
@@ -105,7 +108,7 @@ Así está aplicado en el informe (70 figuras y 55 tablas a la fecha):
 `Anexo N. Título`, numerados en el orden en que se citan: 1 Encuesta, 2 Cronograma de actividades,
 3 Diccionario de datos, 4 Diagrama de Ishikawa y árbol de problemas, 5 Capturas de pantalla del sistema.
 
-## 2. Citas y referencias (APA 7.ª edición)
+## 2. Citas y referencias (APA 6.ª edición)
 
 ### Citas en el texto
 
@@ -113,42 +116,51 @@ Así está aplicado en el informe (70 figuras y 55 tablas a la fecha):
 |---|---|---|
 | Un autor | (Sommerville, 2016) | Sommerville (2016) |
 | Dos autores | (Schwaber & Sutherland, 2020) | Pressman y Maxim (2021) |
-| Tres o más | (Booch et al., 2006) | Laudon et al. (2025) |
+| Tres a cinco autores, primera cita | (Sandhu, Coyne, Feinstein, & Youman, 1996) | Booch, Rumbaugh y Jacobson (2006) |
+| Tres a cinco autores, citas siguientes | (Sandhu et al., 1996) | Booch et al. (2006) |
+| Seis o más autores | (Chapman et al., 2000) desde la primera cita | Roostaei et al. (2023) |
 | Autor institucional | (ISO, 2023); (WMO, 2023) | Cabildo de Gran Canaria y LIFE Programme de la Unión Europea (2020) |
 | Varias obras | (Chapman et al., 2000; IBM, 2026) | — |
 | Mismo autor y año | (Espressif Systems, 2026a, 2026b) | scikit-learn (2026a) |
 | Cita textual | (Autor, año, p. 25) y entre comillas | Autor (año, p. 25) |
 
-- Entre paréntesis se usa «&»; en la cita narrativa, «y».
-- «et al.» desde la primera cita cuando hay tres o más autores.
+- Entre paréntesis se usa «&» (con coma antes cuando hay tres o más autores); en la cita narrativa, «y».
 - Toda cita debe tener su entrada en la bibliografía o la webgrafía, y viceversa.
 
 ### Lista de referencias
 
 - **Dos listas separadas** (requisito institucional): **VI. BIBLIOGRAFÍA** (libros, artículos, normas,
-  tesis, RFC) y **VII. WEBGRAFÍA** (documentación técnica, hojas de datos y páginas web).
+  tesis, RFC) y **VII. WEBGRAFÍA** (documentación técnica, hojas de datos, bases de datos y páginas web).
 - Orden alfabético por el apellido del primer autor; sangría francesa de 1,27 cm; alineada a la
   izquierda; mismo interlineado que el texto.
-- Hasta 20 autores se escriben todos, con «&» antes del último.
-- DOI siempre como enlace: `https://doi.org/…`.
+- Hasta siete autores se escriben todos, con «&» antes del último; con ocho o más, los seis primeros,
+  «. . .» y el último.
+- Libros: lugar de edición antes de la editorial («Ciudad, País: Editorial» o «Ciudad, Estado:
+  Editorial»); si el autor es la editorial, «Autor».
+- DOI como enlace `https://doi.org/…`; los demás enlaces, con «Recuperado de URL» (o «Recuperado el
+  [fecha], de URL» si el contenido cambia, como la documentación técnica).
+- Tesis: `(Proyecto de grado). Universidad, Ciudad, País. Recuperado de URL`.
 
 Formatos usados en el informe:
 
 ```text
-Libro:      Baca Urbina, G. (2022). Evaluación de proyectos (9.ª ed.). McGraw-Hill/Interamericana Editores.
+Libro:      Baca Urbina, G. (2022). Evaluación de proyectos (9.ª ed.). Ciudad de México, México:
+            McGraw-Hill/Interamericana Editores.
 Artículo:   Atzori, L., Iera, A., & Morabito, G. (2010). The Internet of Things: A survey. Computer
             Networks, 54(15), 2787–2805. https://doi.org/10.1016/j.comnet.2010.05.010
 Capítulo:   Bierman, G., Abadi, M., & Torgersen, M. (2014). Understanding TypeScript. En ECOOP 2014:
-            Object-Oriented Programming (pp. 257–281). Springer. https://doi.org/…
-Traducción: Bertalanffy, L. von. (2006). Teoría general de los sistemas (J. Almela, Trad.; ed.
-            conmemorativa). Fondo de Cultura Económica. (Trabajo original publicado en 1968)
-Norma/RFC:  Bray, T. (Ed.). (2017). The JavaScript Object Notation (JSON) data interchange format
-            (RFC 8259). Internet Engineering Task Force. https://doi.org/10.17487/RFC8259
+            Object-Oriented Programming (pp. 257–281). Berlín, Alemania: Springer. https://doi.org/…
+8+ autores: Gultepe, I., Tardif, R., Michaelides, S. C., Cermak, J., Bott, A., Bendix, J., . . .
+            Cober, S. G. (2007). Fog research: …
+Tesis:      Calzada Vega, M. Á. (2015). Sistema web de gestión documental… (Proyecto de grado).
+            Universidad Mayor de San Andrés, La Paz, Bolivia. Recuperado de https://repositorio.umsa.bo/…
+Norma:      International Organization for Standardization. (2023). Systems and software engineering —
+            … (Norma ISO/IEC 25010:2023). Ginebra, Suiza: Autor.
 Web:        Alembic. (2026). Alembic documentation. Recuperado el 5 de noviembre de 2026, de
             https://alembic.sqlalchemy.org/en/latest/
-Datos:      NASA Langley Research Center. (2026). NASA POWER: Prediction of Worldwide Energy
-            Resources [Conjunto de datos]. Recuperado el 26 de noviembre de 2026, de
-            https://power.larc.nasa.gov/
+Datos:      NASA Langley Research Center. (2026). POWER: Prediction of worldwide energy resources
+            [Base de datos: datos horarios de Titicachi, 2015 a 2025]. Recuperado el 26 de noviembre de
+            2026, de https://power.larc.nasa.gov/
 ```
 
 En Word, el título de los libros y el nombre y volumen de las revistas van en *cursiva*.
@@ -245,8 +257,9 @@ Resumen de [AGENTS.md](../AGENTS.md). Un texto del informe que contradiga estas 
 | Rol | Puede |
 |---|---|
 | Administrador | Todo: usuarios y roles, dispositivos, inventario, recuperaciones, auditoría, respaldos y configuración técnica |
-| Director o docente | Consultar dashboard, históricos, predicciones y comparativas; generar reportes; consultar inventario; registrar mantenimientos si tiene el permiso |
-| Observador | Consultar dashboard, históricos y reportes autorizados; no administra ni modifica nada |
+| Director | Consultar dashboard, históricos, análisis, predicciones, inventario y mantenimientos; generar reportes y predicciones; reportar incidencias; supervisar incidencias y reubicaciones; recibir los informes de mantenimiento |
+| Docente (observador) | Solo consulta: dashboard, históricos, predicciones, dispositivos y reportes autorizados; reporta incidencias y solicita reubicaciones propias; no administra ni modifica nada |
+| Mantenimiento | Atender incidencias y reubicaciones, registrar mantenimientos, enviar informes de mantenimiento al director, consultar inventario y gestionar firmware |
 
 ## 5. Inconsistencias detectadas en el informe (2026-11-26)
 

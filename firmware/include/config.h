@@ -57,4 +57,4 @@ constexpr int PIN_FOG = 34;              // sensor óptico/analógico de niebla 
 
 // Aumentarla en cada versión que se cargue al sistema: el servidor la lee del firmware.bin y el ESP32
 // solo instala una versión distinta de la que ejecuta.
-#define FIRMWARE_VERSION "0.3.5"
+#define FIRMWARE_VERSION "0.3.8"

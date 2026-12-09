@@ -22,10 +22,12 @@ const KEY = ['notifications']
 export function NotificationBell({
   onOpenIncident,
   onOpenRelocation,
+  onOpenMaintenanceReport,
   side = 'bottom',
 }: {
   onOpenIncident: (id: number) => void
   onOpenRelocation: (id: number) => void
+  onOpenMaintenanceReport: (id: number) => void
   side?: 'bottom' | 'right'
 }) {
   const qc = useQueryClient()
@@ -54,6 +56,7 @@ export function NotificationBell({
     if (previous.current !== null && unread > previous.current) {
       setAnnouncement(`Tiene ${unread} ${unread === 1 ? 'aviso nuevo' : 'avisos nuevos'}`)
       qc.invalidateQueries({ queryKey: ['incidents'] })
+      qc.invalidateQueries({ queryKey: ['maintenance-reports'] })
     }
     previous.current = unread
   }, [notifications.data, unread, qc])
@@ -110,6 +113,7 @@ export function NotificationBell({
                     if (!n.read_at) markRead.mutate(n.id)
                     if (n.incident_report_id) onOpenIncident(n.incident_report_id)
                     else if (n.relocation_id) onOpenRelocation(n.relocation_id)
+                    else if (n.maintenance_report_id) onOpenMaintenanceReport(n.maintenance_report_id)
                   }}
                 >
                   <span

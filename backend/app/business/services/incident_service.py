@@ -14,6 +14,7 @@ from typing import Literal
 
 from sqlalchemy.orm import Session
 
+from app.business.rules.dates import ensure_date_range
 from app.business.services.audit_service import AuditService
 from app.business.services.context import RequestContext
 from app.business.services.maintenance_service import MaintenanceService, UsedPart
@@ -118,6 +119,7 @@ class IncidentService:
         if not _has(user, SCOPE_PERMISSION[scope]):
             raise ForbiddenError("No tiene permiso para consultar estos reportes.")
         f = filters or IncidentFilters()
+        ensure_date_range(f.date_from, f.date_to)
         common = {
             "offset": offset,
             "limit": limit,

@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field
 
 from app.presentation.schemas.common import ORMModel
 
@@ -19,8 +19,12 @@ class FirmwareReleaseOut(ORMModel):
 
 
 class FirmwareAssignmentIn(BaseModel):
-    release_id: int | None = Field(description="Versión a instalar; vacío para no actualizar")
+    release_id: int | None = Field(description="Versión a instalar; vacío para cancelar la actualización")
     device_ids: list[int] = Field(min_length=1, max_length=200)
+    scheduled_at: AwareDatetime | None = Field(
+        default=None,
+        description="Desde cuándo puede instalarla (de 5 minutos a 90 días desde ahora); vacío: en la próxima consulta",
+    )
 
 
 class FlashPartOut(BaseModel):

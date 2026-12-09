@@ -82,7 +82,7 @@ def upload_release(
 
 @router.put("/firmware/assignments", response_model=list[DeviceOut], summary="Asignar una versión a estaciones")
 def assign_release(payload: FirmwareAssignmentIn, db: DbSession, auth: FirmwareManager) -> list[DeviceOut]:
-    devices = FirmwareService(db).assign(auth.ctx, payload.release_id, payload.device_ids)
+    devices = FirmwareService(db).assign(auth.ctx, payload.release_id, payload.device_ids, payload.scheduled_at)
     return [DeviceOut.model_validate(d) for d in devices]
 
 

@@ -1,0 +1,1106 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Titicachi — maqueta topográfica</title>
+<style>
+  :root {
+    --tinta: #2b2722; --tenue: #6b6258; --papel: #f4efe6; --borde: #d9cfc1; --acento: #8a4a1e;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body {
+    color: var(--tinta);
+    font: 14px/1.45 ui-sans-serif, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    /* Sala de exposición: pared cálida, luz cenital suave */
+    background: radial-gradient(120% 90% at 50% 10%, #f3eee6 0%, #e3dbcf 55%, #cfc4b4 100%);
+  }
+  canvas { display: block; width: 100vw; height: 100vh; touch-action: none; cursor: grab; }
+  canvas.arrastrando { cursor: grabbing; }
+
+  /* Ficha de museo */
+  .ficha {
+    position: fixed; left: 20px; bottom: 20px; max-width: 360px;
+    background: rgba(250, 247, 241, 0.92); border: 1px solid var(--borde); border-radius: 4px;
+    padding: 14px 16px 12px; box-shadow: 0 1px 2px rgba(60, 45, 30, 0.08);
+  }
+  .ficha h1 { margin: 0; font: 600 24px/1.1 Georgia, "Times New Roman", serif; letter-spacing: 0.01em; }
+  .ficha .sub { margin: 4px 0 8px; color: var(--tenue); font-size: 13px; }
+  .ficha p { margin: 0; font-size: 12px; color: var(--tenue); }
+
+  /* Panel de control */
+  .panel {
+    position: fixed; right: 20px; top: 20px; width: 300px;
+    background: rgba(250, 247, 241, 0.94); border: 1px solid var(--borde); border-radius: 4px; padding: 12px 14px;
+  }
+  .panel h2 { margin: 0 0 8px; font: 600 13px/1.3 ui-sans-serif, system-ui, sans-serif; color: var(--tenue); }
+  .fila { margin: 8px 0; }
+  .fila label { display: flex; justify-content: space-between; font-size: 13px; }
+  .fila output { font-variant-numeric: tabular-nums; color: var(--acento); }
+  input[type=range] { width: 100%; accent-color: var(--acento); }
+  .casillas { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; margin: 10px 0; font-size: 13px; }
+  .casillas label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+  input[type=checkbox] { accent-color: var(--acento); }
+  button {
+    font: inherit; font-size: 13px; width: 100%; padding: 6px 10px; border-radius: 4px; cursor: pointer;
+    border: 1px solid #a8998a; background: #fffdf9; color: var(--tinta);
+  }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+  .leyenda { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--borde); font-size: 12px; color: var(--tenue); }
+  .leyenda div { display: flex; gap: 8px; align-items: center; margin: 2px 0; }
+  .muestra { width: 22px; height: 0; border-top: 1px solid #5b3c22; }
+  .muestra.maestra { border-top-width: 2px; }
+  .lectura { margin-top: 6px; min-height: 1.4em; font-variant-numeric: tabular-nums; color: var(--tinta); }
+
+  /* Norte y escala */
+  .norte { position: fixed; right: 332px; top: 24px; width: 54px; height: 54px; }
+  .escala { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); font-size: 12px; color: var(--tinta); text-align: center; }
+  .escala .barra { height: 6px; border: 1px solid var(--tinta); border-top: 0; margin: 0 auto 2px;
+    background: linear-gradient(90deg, var(--tinta) 0 50%, transparent 50% 100%); }
+
+  /* Etiquetas */
+  #etiquetas { position: fixed; inset: 0; pointer-events: none; }
+  .etiqueta { position: absolute; transform: translate(-50%, -100%); white-space: nowrap; text-align: center; }
+  .etiqueta span {
+    display: inline-block; padding: 2px 7px; border-radius: 3px; font-size: 12px;
+    background: rgba(250, 247, 241, 0.9); border: 1px solid var(--borde); color: var(--tinta);
+  }
+  .etiqueta small { display: block; color: var(--tenue); font-size: 11px; }
+  .etiqueta::after { content: ""; display: block; width: 1px; height: 18px; margin: 0 auto; background: rgba(43, 39, 34, 0.55); }
+
+  .cargando { position: fixed; inset: 0; display: grid; place-items: center; font: 16px Georgia, serif; color: var(--tenue); }
+  .error { max-width: 46ch; padding: 20px; text-align: center; }
+
+  @media (max-width: 760px) {
+    .panel { left: 10px; right: 10px; top: auto; bottom: 10px; width: auto; }
+    .ficha { top: 10px; bottom: auto; left: 10px; right: 10px; max-width: none; padding: 8px 12px; }
+    .ficha p { display: none; }
+    .norte { right: 12px; top: 92px; }
+    .escala { bottom: 250px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="lienzo" aria-label="Maqueta 3D del cerro y el pueblo de Titicachi. Arrastre para girar, rueda para acercar."></canvas>
+<div id="etiquetas"></div>
+<div class="cargando" id="cargando">Modelando el relieve…</div>
+
+<svg class="norte" id="norte" viewBox="-30 -30 60 60" aria-label="Norte">
+  <circle r="26" fill="rgba(250,247,241,.9)" stroke="#a8998a"/>
+  <g id="aguja"><path d="M0,-13 L6,5 L0,1 L-6,5 Z" fill="#2b2722"/><path d="M0,19 L6,5 L0,1 L-6,5 Z" fill="#c9bba9"/>
+  <text y="-16" text-anchor="middle" font-size="10" font-weight="600" font-family="Georgia,serif" fill="#2b2722">N</text></g>
+</svg>
+
+<div class="escala"><div class="barra" id="barra"></div><span id="escalaTxt">200 m</span></div>
+
+<aside class="ficha">
+  <h1>Titicachi</h1>
+  <div class="sub">Maqueta topográfica · Chuma, provincia Muñecas, La Paz</div>
+  <p>Pueblo en una terraza aluvial al pie del cerro, junto a la quebrada; cultivos en parcelas y andenes,
+  eucaliptos en las orillas y el atrapanieblas del CEA en la loma. Relieve ilustrativo generado por
+  procedimiento a partir de la descripción del lugar (≈ 3 150 m en el pueblo); no es un modelo digital
+  de elevación.</p>
+</aside>
+
+<aside class="panel" aria-label="Controles de la maqueta">
+  <h2>Controles</h2>
+  <div class="fila">
+    <label for="exag">Exageración vertical <output id="exagTxt">×1,2</output></label>
+    <input type="range" id="exag" min="1" max="2.5" step="0.1" value="1.2">
+  </div>
+  <div class="fila">
+    <label for="hora">Hora del sol <output id="horaTxt">09:30</output></label>
+    <input type="range" id="hora" min="6.5" max="17.5" step="0.25" value="9.5">
+  </div>
+  <div class="casillas">
+    <label><input type="checkbox" id="curvas" checked> Curvas de nivel</label>
+    <label><input type="checkbox" id="niebla" checked> Niebla</label>
+    <label><input type="checkbox" id="rotulos" checked> Etiquetas</label>
+    <label><input type="checkbox" id="giro"> Girar</label>
+  </div>
+  <button type="button" id="inicio">Vista inicial</button>
+  <div class="leyenda">
+    <div><span class="muestra"></span> Curva de nivel cada 20 m</div>
+    <div><span class="muestra maestra"></span> Curva maestra cada 100 m</div>
+    <div>Área de 1,6 × 1,6 km</div>
+    <div class="lectura" id="lectura">Pase el cursor sobre el relieve</div>
+  </div>
+</aside>
+
+<script>
+'use strict';
+
+// ================================================================================================
+// Parámetros del lugar (unidades del modelo: x hacia el este, z hacia el sur, de -1 a 1)
+// ================================================================================================
+const MPU = 800;              // metros por unidad: el modelo cubre 1,6 km × 1,6 km
+const N = 401;                // vértices por lado (celda de 4 m)
+const CELL = 2 / (N - 1);
+const H_BASE = 2960;          // altitud de la base de la maqueta (m)
+const BASE_Y = -0.018;        // fondo de los cortes laterales
+const V = { x: -0.12, z: 0.40, ang: 0.22 };       // centro del pueblo y giro de su cuadrícula
+const SP = 0.06, SW = 0.0085;                    // manzanas de 48 m y calles de 6,8 m
+const FIELD = { u: -0.17, v: 0.02, hu: 0.038, hv: 0.023 };   // cancha (coordenadas locales del pueblo)
+const FOG_M = [3330, 3470];   // banco de niebla (m)
+
+// ------------------------------------------------------------------------------------------------
+// Ruido determinista
+// ------------------------------------------------------------------------------------------------
+function hash2(ix, iy) {
+  let h = (Math.imul(ix, 374761393) + Math.imul(iy, 668265263)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+function vnoise(x, y) {
+  const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+  const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+  const a = hash2(ix, iy), b = hash2(ix + 1, iy), c = hash2(ix, iy + 1), d = hash2(ix + 1, iy + 1);
+  return (a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v) * 2 - 1;
+}
+function fbm(x, y, oct = 5) {
+  let s = 0, a = 0.5, f = 1;
+  for (let i = 0; i < oct; i++) { s += a * vnoise(x * f + i * 17.3, y * f - i * 9.1); f *= 2.03; a *= 0.5; }
+  return s;
+}
+function ridged(x, y, oct = 5) {
+  let s = 0, a = 0.5, f = 1, w = 1;
+  for (let i = 0; i < oct; i++) {
+    let n = 1 - Math.abs(vnoise(x * f + i * 31.7, y * f - i * 13.3));
+    n *= n; n *= w; w = Math.min(1, n * 2); s += n * a; f *= 2.1; a *= 0.5;
+  }
+  return s;
+}
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const smooth = (a, b, t) => { t = Math.min(1, Math.max(0, (t - a) / (b - a))); return t * t * (3 - 2 * t); };
+const lerp = (a, b, t) => a + (b - a) * t;
+
+// ------------------------------------------------------------------------------------------------
+// Geografía: quebrada, pueblo, cancha y caminos (las mismas fórmulas se usan en el sombreador)
+// ------------------------------------------------------------------------------------------------
+const riverZ = x => 0.66 + 0.07 * Math.sin(2.6 * x + 0.6) + 0.025 * Math.sin(7.3 * x + 1.1);
+const mainRoadZ = x => riverZ(x) - 0.055;
+const VC = Math.cos(V.ang), VS = Math.sin(V.ang);
+const toLocal = (x, z) => { const dx = x - V.x, dz = z - V.z; return [dx * VC + dz * VS, -dx * VS + dz * VC]; };
+const toWorld = (u, v) => [V.x + u * VC - v * VS, V.z + u * VS + v * VC];
+function villageW(x, z) {
+  const [u, v] = toLocal(x, z);
+  return 1 - smooth(0.65, 1.45, Math.hypot(u / 0.23, v / 0.14));
+}
+function fieldW(x, z) {
+  const [u, v] = toLocal(x, z);
+  const d = Math.max(Math.abs(u - FIELD.u) - FIELD.hu, Math.abs(v - FIELD.v) - FIELD.hv);
+  return 1 - smooth(0.0, 0.02, d);
+}
+// La terraza conserva la pendiente de la ladera (≈ 14°) para no quedar hundida
+const villagePlane = (x, z) => { const [, v] = toLocal(x, z); return 3150 - 40 * (x - V.x) - 200 * v; };
+const FIELD_W = toWorld(FIELD.u, FIELD.v);
+const FIELD_H = villagePlane(FIELD_W[0], FIELD_W[1]);
+
+// Altitud en metros
+function heightAt(x, z) {
+  const wx = x + 0.10 * fbm(x * 1.3 + 3.1, z * 1.3 - 1.7, 4);
+  const wz = z + 0.10 * fbm(x * 1.3 - 4.2, z * 1.3 + 2.6, 4);
+  const d = wz - riverZ(x);
+  let h = 3065 - 40 * x;
+  const n = Math.max(0, -d);
+  h += 340 * (1 - Math.exp(-n * n / 0.30));                                        // ladera norte
+  h += 210 * Math.exp(-(((wx - 0.08) ** 2) * 1.3 + ((wz + 0.40) ** 2) * 2.0) / 0.15); // el cerro
+  h += 150 * Math.exp(-(((wx + 0.62) ** 2) * 1.0 + ((wz + 0.10) ** 2) * 1.6) / 0.08); // loma oeste
+  const s = Math.max(0, d);
+  h += 290 * (1 - Math.exp(-s * s / 0.07));                                        // ladera del frente
+  const rel = smooth(3150, 3600, h);
+  h += (ridged(wx * 2.6, wz * 2.6) - 0.55) * 105 * rel;                            // filos y quebradillas
+  h += fbm(wx * 7, wz * 7, 4) * 22 * (0.4 + rel);
+  h += fbm(x * 22, z * 22, 3) * 4;
+  // Llanura de inundación y cauce
+  const dr = z - riverZ(x);
+  const fp = Math.exp(-((dr / 0.06) ** 2)) * 0.75;
+  h = h * (1 - fp) + (3058 - 40 * x) * fp;
+  h -= 14 * Math.exp(-((dr / 0.012) ** 2));
+  // Terraza del pueblo
+  const vw = villageW(x, z) * 0.85;
+  if (vw > 0) h = h * (1 - vw) + (villagePlane(x, z) + 2 * fbm(x * 30, z * 30, 2)) * vw;
+  // Cancha nivelada
+  const fw = fieldW(x, z);
+  if (fw > 0) h = h * (1 - fw) + FIELD_H * fw;
+  return h;
+}
+
+// ================================================================================================
+// Relieve: alturas, normales, sombras y oclusión
+// ================================================================================================
+const HM = new Float32Array(N * N);   // metros
+const Y = new Float32Array(N * N);    // unidades del modelo (con exageración)
+const NOR = new Float32Array(N * N * 3);
+const AO = new Float32Array(N * N);
+const SM = (N - 1) / 2 + 1;           // las sombras se calculan a media resolución
+const SHS = new Float32Array(SM * SM);
+const SH = new Float32Array(N * N);
+let exag = 1.2;
+let hMin = 1e9, hMax = -1e9;
+
+function buildHeights() {
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const h = heightAt(-1 + i * CELL, -1 + j * CELL);
+    HM[j * N + i] = h; if (h < hMin) hMin = h; if (h > hMax) hMax = h;
+  }
+}
+const toY = h => (h - H_BASE) / MPU * exag;
+
+function bilin(arr, n, fx, fz) {
+  fx = Math.max(0, Math.min(n - 1.001, fx)); fz = Math.max(0, Math.min(n - 1.001, fz));
+  const i = Math.floor(fx), j = Math.floor(fz), tx = fx - i, tz = fz - j, k = j * n + i;
+  return (arr[k] * (1 - tx) + arr[k + 1] * tx) * (1 - tz) + (arr[k + n] * (1 - tx) + arr[k + n + 1] * tx) * tz;
+}
+const gridF = x => (x + 1) / CELL;
+const sampleH = (x, z) => bilin(HM, N, gridF(x), gridF(z));
+const sampleY = (x, z) => toY(sampleH(x, z));
+const sampleSH = (x, z) => bilin(SH, N, gridF(x), gridF(z));
+function slopeAt(x, z) {
+  const e = 0.006;
+  const gx = (sampleH(x + e, z) - sampleH(x - e, z)) / (2 * e * MPU);
+  const gz = (sampleH(x, z + e) - sampleH(x, z - e)) / (2 * e * MPU);
+  return Math.hypot(gx, gz);
+}
+
+function buildSurface() {
+  for (let k = 0; k < N * N; k++) Y[k] = toY(HM[k]);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const il = Math.max(i - 1, 0), ir = Math.min(i + 1, N - 1), ju = Math.max(j - 1, 0), jd = Math.min(j + 1, N - 1);
+    const dx = (Y[j * N + ir] - Y[j * N + il]) / ((ir - il) * CELL);
+    const dz = (Y[jd * N + i] - Y[ju * N + i]) / ((jd - ju) * CELL);
+    const l = Math.hypot(dx, 1, dz), k = (j * N + i) * 3;
+    NOR[k] = -dx / l; NOR[k + 1] = 1 / l; NOR[k + 2] = -dz / l;
+  }
+  // Oclusión ambiental por horizonte (8 direcciones)
+  const dirs = [[1, 0], [0.707, 0.707], [0, 1], [-0.707, 0.707], [-1, 0], [-0.707, -0.707], [0, -1], [0.707, -0.707]];
+  const dists = [2, 4, 8, 16, 32, 56];
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const y0 = Y[j * N + i];
+    let acc = 0;
+    for (const [dx, dz] of dirs) {
+      let m = 0;
+      for (const d of dists) {
+        const ii = Math.round(i + dx * d), jj = Math.round(j + dz * d);
+        if (ii < 0 || jj < 0 || ii >= N || jj >= N) break;
+        const s = (Y[jj * N + ii] - y0) / (d * CELL);
+        if (s > m) m = s;
+      }
+      acc += m / Math.sqrt(1 + m * m);
+    }
+    AO[j * N + i] = 1 - (acc / 8) * 0.95;
+  }
+}
+
+function sunDir(t) {
+  const a = (t - 6) / 12 * Math.PI;            // amanecer al este, ocaso al oeste
+  const el = Math.sin(a) * 1.0 + 0.04;         // ≈ 60° al mediodía
+  // Hemisferio sur (15° S): a mediodía el sol pasa por el norte
+  const hx = Math.cos(a), hz = -Math.sin(a) * 0.55, hl = Math.hypot(hx, hz);
+  const ce = Math.cos(el);
+  return [hx / hl * ce, Math.sin(el), hz / hl * ce];
+}
+
+function buildShadows(sun) {
+  const step = 2;                               // la grilla de sombras toma 1 de cada 2 vértices
+  const hl = Math.hypot(sun[0], sun[2]) || 1e-6, sx = sun[0] / hl, sz = sun[2] / hl, tanE = sun[1] / hl;
+  let maxY = -1e9;
+  for (let k = 0; k < N * N; k++) if (Y[k] > maxY) maxY = Y[k];
+  const Ys = new Float32Array(SM * SM);
+  for (let j = 0; j < SM; j++) for (let i = 0; i < SM; i++) Ys[j * SM + i] = Y[(j * step) * N + i * step];
+  const du = CELL * step;
+  for (let j = 0; j < SM; j++) for (let i = 0; i < SM; i++) {
+    const y0 = Ys[j * SM + i] + 0.0006;
+    let s = 1, px = i, pz = j;
+    for (let t = 1; t < SM * 1.5; t++) {
+      px += sx; pz += sz;
+      if (px < 0 || pz < 0 || px > SM - 1 || pz > SM - 1) break;
+      const ry = y0 + t * du * tanE;
+      if (ry > maxY) break;
+      const dd = ry - bilin(Ys, SM, px, pz);
+      if (dd < 0) { s = 0; break; }
+      s = Math.min(s, 14 * dd / (t * du));
+    }
+    SHS[j * SM + i] = Math.max(0, Math.min(1, s));
+  }
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) SH[j * N + i] = bilin(SHS, SM, i / step, j / step);
+}
+
+// ================================================================================================
+// Elementos del pueblo: ubicación (una sola vez, en metros) y geometría (según exageración y sol)
+// ================================================================================================
+const rnd = mulberry32(20261129);
+const R = (a, b) => a + (b - a) * rnd();
+let ROAD = [];          // camino en zigzag al atrapanieblas
+let A = null;           // atrapanieblas
+const houses = [], trees = [], specials = {};
+
+function segDist(px, pz, a, b) {
+  const bx = b[0] - a[0], bz = b[1] - a[1], ax = px - a[0], az = pz - a[1];
+  const h = Math.max(0, Math.min(1, (ax * bx + az * bz) / (bx * bx + bz * bz)));
+  return Math.hypot(ax - bx * h, az - bz * h);
+}
+function roadDist(x, z) {
+  let d = Math.abs(z - mainRoadZ(x));
+  for (let i = 0; i < ROAD.length - 1; i++) d = Math.min(d, segDist(x, z, ROAD[i], ROAD[i + 1]));
+  return d;
+}
+function onStreet(x, z) {
+  const [u, v] = toLocal(x, z);
+  const gx = Math.abs(((u / SP + 0.5) % 1 + 1) % 1 - 0.5) * SP;
+  const gz = Math.abs(((v / SP + 0.5) % 1 + 1) % 1 - 0.5) * SP;
+  return Math.min(gx, gz) < SW * 0.5 + 0.0012;
+}
+function inField(x, z, pad = 0.004) {
+  const [u, v] = toLocal(x, z);
+  return Math.abs(u - FIELD.u) < FIELD.hu + pad && Math.abs(v - FIELD.v) < FIELD.hv + pad;
+}
+
+// Ocupación (para que los árboles no caigan sobre casas)
+const OCC = new Map();
+const occKey = (x, z) => `${Math.floor((x + 1) / 0.006)},${Math.floor((z + 1) / 0.006)}`;
+function occupy(x, z, r) {
+  for (let a = -r; a <= r; a += 0.005) for (let b = -r; b <= r; b += 0.005) OCC.set(occKey(x + a, z + b), 1);
+}
+
+function placeAll() {
+  // Atrapanieblas: el punto más expuesto (convexo) de la loma entre 3 330 y 3 500 m, al norte del pueblo
+  let best = null;
+  for (let x = -0.15; x <= 0.5; x += 0.01) for (let z = -0.38; z <= 0.05; z += 0.01) {
+    const h = sampleH(x, z);
+    if (h < 3330 || h > 3500) continue;
+    let avg = 0;
+    for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; avg += sampleH(x + 0.045 * Math.cos(a), z + 0.045 * Math.sin(a)); }
+    const conv = h - avg / 8;
+    if (!best || conv > best.c) best = { x, z, c: conv, h };
+  }
+  A = best || { x: 0.2, z: -0.15, h: sampleH(0.2, -0.15) };
+
+  // Camino en zigzag desde el borde norte del pueblo
+  const S = toWorld(0.06, -0.125);
+  const dx = A.x - S[0], dz = A.z - S[1], L = Math.hypot(dx, dz), px = -dz / L, pz = dx / L, K = 7;
+  ROAD = [];
+  for (let i = 0; i <= K; i++) {
+    const t = i / K, amp = (i === 0 || i === K) ? 0 : (i % 2 ? 1 : -1) * 0.05;
+    ROAD.push([S[0] + dx * t + px * amp, S[1] + dz * t + pz * amp]);
+  }
+
+  const hs = SP / 2 - SW / 2 - 0.0012;   // media manzana útil (retiro de 1 m desde la calle)
+
+  // Plaza (manzana 0,0) con la iglesia en su lado norte
+  specials.church = { u: 0, v: -hs + 0.0135 };
+  specials.school = { u: -SP, v: -SP };
+  specials.greenhouses = { u: SP, v: -SP };
+
+  for (let bi = -4; bi <= 4; bi++) for (let bj = -3; bj <= 3; bj++) {
+    const bu = bi * SP, bv = bj * SP;
+    const r = Math.hypot(bu / 0.23, bv / 0.14);
+    if (r > 1.05) continue;
+    if (bi === 0 && bj === 0) continue;                 // plaza
+    if (bi === -1 && bj === -1) continue;               // CEA
+    if (bi === 1 && bj === -1) continue;                // carpas solares
+    const fill = r < 0.7 ? 0.82 : 0.55;                 // las manzanas de la orilla tienen más huecos
+    for (let side = 0; side < 4; side++) {
+      const along = side < 2;                           // lados norte y sur: casas a lo largo de u
+      const lim = along ? hs : hs - 0.0105;             // las esquinas quedan para los lados norte y sur
+      let s = -lim;
+      while (s < lim - 0.006) {
+        const w = R(0.008, 0.013), d = R(0.0065, 0.0095);
+        if (s + w > lim) break;
+        if (rnd() > fill) { s += w * 0.8; continue; }
+        const c = s + w / 2;
+        let u, v;
+        if (side === 0) { u = bu + c; v = bv - hs + d / 2; }
+        else if (side === 1) { u = bu + c; v = bv + hs - d / 2; }
+        else if (side === 2) { u = bu - hs + d / 2; v = bv + c; }
+        else { u = bu + hs - d / 2; v = bv + c; }
+        const [x, z] = toWorld(u, v);
+        s += w + R(0, 0.0015);
+        if (inField(x, z) || Math.abs(z - riverZ(x)) < 0.03 || roadDist(x, z) < 0.008 || slopeAt(x, z) > 0.45) continue;
+        houses.push({ x, z, w, d, ang: V.ang + (along ? 0 : Math.PI / 2), kind: 'casa', seed: rnd() });
+        occupy(x, z, 0.006);
+      }
+    }
+  }
+  // Ocupar plaza, CEA, carpas y cancha
+  for (const sp of [{ u: 0, v: 0 }, specials.school, specials.greenhouses]) {
+    const [x, z] = toWorld(sp.u, sp.v); occupy(x, z, 0.026);
+  }
+  occupy(FIELD_W[0], FIELD_W[1], 0.045);
+
+  // Árboles: eucaliptos en las orillas y bosquetes; arbustos nativos en la altura
+  const tries = 16000;
+  for (let t = 0; t < tries && trees.length < 2600; t++) {
+    const x = R(-0.98, 0.98), z = R(-0.98, 0.98);
+    const h = sampleH(x, z), dr = Math.abs(z - riverZ(x)), vw = villageW(x, z), sl = slopeAt(x, z);
+    let p = 0.02;
+    if (dr > 0.011 && dr < 0.05) p = 0.55;
+    else if (vw > 0.05 && vw < 0.6) p = 0.22;
+    else if (vw >= 0.6) p = 0.05;
+    else if (h < 3330 && fbm(x * 4, z * 4, 3) > 0.22) p = 0.4;
+    else if (h > 3380) p = 0.07;
+    if (rnd() > p) continue;
+    if (dr < 0.011 || sl > 0.9 || roadDist(x, z) < 0.006 || inField(x, z, 0.01) || OCC.has(occKey(x, z))) continue;
+    if (vw > 0.3 && onStreet(x, z)) continue;
+    const euca = h < 3330 && rnd() < 0.85;
+    trees.push({ x, z, euca, s: euca ? R(0.75, 1.25) : R(0.6, 1.3), c: rnd() });
+  }
+  // Árboles ornamentales de la plaza
+  for (const [u, v] of [[-0.014, 0.012], [0.014, 0.012], [-0.014, -0.004], [0.014, -0.004]]) {
+    const [x, z] = toWorld(u, v); trees.push({ x, z, euca: false, s: 0.9, c: 0.4, plaza: true });
+  }
+}
+
+// ---------------- Geometría ----------------
+class Geo {
+  constructor() { this.v = []; }
+  tri(a, b, c, col, s, ctr) {
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+    const mx = (a[0] + b[0] + c[0]) / 3 - ctr[0], my = (a[1] + b[1] + c[1]) / 3 - ctr[1], mz = (a[2] + b[2] + c[2]) / 3 - ctr[2];
+    if (nx * mx + ny * my + nz * mz < 0) { nx = -nx; ny = -ny; nz = -nz; }  // normal hacia afuera
+    for (const p of [a, b, c]) this.v.push(p[0], p[1], p[2], nx, ny, nz, col[0], col[1], col[2], s);
+  }
+  quad(a, b, c, d, col, s, ctr) { this.tri(a, b, c, col, s, ctr); this.tri(a, c, d, col, s, ctr); }
+}
+function frame(cx, cz, ang) {
+  const c = Math.cos(ang), s = Math.sin(ang);
+  return (u, v, y) => [cx + u * c - v * s, y, cz + u * s + v * c];
+}
+function addBox(g, cx, cz, y0, y1, hu, hv, ang, col, sh, top = true) {
+  const P = frame(cx, cz, ang), ctr = [cx, (y0 + y1) / 2, cz];
+  const b = [P(-hu, -hv, y0), P(hu, -hv, y0), P(hu, hv, y0), P(-hu, hv, y0)];
+  const t = [P(-hu, -hv, y1), P(hu, -hv, y1), P(hu, hv, y1), P(-hu, hv, y1)];
+  for (let i = 0; i < 4; i++) { const k = (i + 1) % 4; g.quad(b[i], b[k], t[k], t[i], col, sh, ctr); }
+  if (top) g.quad(t[0], t[1], t[2], t[3], col, sh, ctr);
+}
+// Techo a dos aguas con cumbrera a lo largo de u
+function addGable(g, cx, cz, y, hu, hv, rh, ang, roof, wall, sh, ov = 0.0006) {
+  const P = frame(cx, cz, ang), ctr = [cx, y, cz];
+  const e0 = P(-hu - ov, -hv - ov, y - 0.0003), e1 = P(hu + ov, -hv - ov, y - 0.0003);
+  const e2 = P(hu + ov, hv + ov, y - 0.0003), e3 = P(-hu - ov, hv + ov, y - 0.0003);
+  const r0 = P(-hu - ov, 0, y + rh), r1 = P(hu + ov, 0, y + rh);
+  g.quad(e0, e1, r1, r0, roof, sh, ctr);
+  g.quad(e3, e2, r1, r0, roof, sh, ctr);
+  g.tri(P(-hu, -hv, y), P(-hu, hv, y), P(-hu, 0, y + rh), wall, sh, ctr);
+  g.tri(P(hu, -hv, y), P(hu, hv, y), P(hu, 0, y + rh), wall, sh, ctr);
+}
+function addPyramid(g, cx, cz, y, hu, hv, rh, ang, col, sh) {
+  const P = frame(cx, cz, ang), ctr = [cx, y, cz], ap = [cx, y + rh, cz];
+  const c = [P(-hu, -hv, y), P(hu, -hv, y), P(hu, hv, y), P(-hu, hv, y)];
+  for (let i = 0; i < 4; i++) g.tri(c[i], c[(i + 1) % 4], ap, col, sh, ctr);
+}
+function addCylinder(g, cx, cz, y0, y1, r, col, sh, seg = 14) {
+  const ctr = [cx, (y0 + y1) / 2, cz];
+  for (let i = 0; i < seg; i++) {
+    const a0 = i / seg * Math.PI * 2, a1 = (i + 1) / seg * Math.PI * 2;
+    const p0 = [cx + r * Math.cos(a0), y0, cz + r * Math.sin(a0)], p1 = [cx + r * Math.cos(a1), y0, cz + r * Math.sin(a1)];
+    const q0 = [p0[0], y1, p0[2]], q1 = [p1[0], y1, p1[2]];
+    g.quad(p0, p1, q1, q0, col, sh, ctr);
+    g.tri(q0, q1, [cx, y1 + r * 0.25, cz], col, sh, [cx, y0, cz]);
+  }
+}
+// Copa en huso (eucalipto) o redondeada (arbusto nativo)
+function addTree(g, t) {
+  const yb = sampleY(t.x, t.z), sh = sampleSH(t.x, t.z), k = t.c;
+  if (t.euca) {
+    const H = 0.030 * t.s, r = 0.0042 * t.s;
+    addBox(g, t.x, t.z, yb - 0.001, yb + H * 0.35, 0.0004, 0.0004, k * 6, [0.52, 0.47, 0.40], sh, false);
+    const col = [0.27 + 0.06 * k, 0.37 + 0.05 * k, 0.31 + 0.03 * k];
+    spindle(g, t.x, t.z, yb + H * 0.22, yb + H * 0.55, yb + H, r, col, sh, 6, k * 3);
+  } else {
+    const H = (t.plaza ? 0.008 : 0.0045) * t.s, r = (t.plaza ? 0.003 : 0.0026) * t.s;
+    const col = t.plaza ? [0.28, 0.44, 0.22] : [0.36 + 0.08 * k, 0.40 + 0.05 * k, 0.24];
+    spindle(g, t.x, t.z, yb, yb + H * 0.45, yb + H, r, col, sh, 6, k * 3);
+  }
+}
+function spindle(g, x, z, y0, ym, y1, r, col, sh, seg, rot) {
+  const ctr = [x, ym, z], ring = [];
+  for (let i = 0; i < seg; i++) { const a = rot + i / seg * Math.PI * 2; ring.push([x + r * Math.cos(a), ym, z + r * Math.sin(a)]); }
+  for (let i = 0; i < seg; i++) {
+    const a = ring[i], b = ring[(i + 1) % seg];
+    g.tri([x, y0, z], a, b, col, sh, ctr);
+    g.tri([x, y1, z], b, a, [col[0] * 1.08, col[1] * 1.08, col[2] * 1.05], sh, ctr);
+  }
+}
+
+const WALLS = [[0.62, 0.48, 0.35], [0.66, 0.52, 0.38], [0.58, 0.44, 0.32], [0.88, 0.86, 0.80], [0.84, 0.80, 0.72], [0.70, 0.70, 0.68], [0.76, 0.82, 0.86]];
+const ROOFS = [[0.66, 0.68, 0.70], [0.60, 0.62, 0.64], [0.56, 0.36, 0.26], [0.62, 0.30, 0.22], [0.70, 0.60, 0.36]];
+
+function buildObjects() {
+  const g = new Geo();
+  const footY = (x, z, w, d, ang) => {    // apoyar en la esquina más baja para no flotar
+    const P = frame(x, z, ang);
+    let m = 1e9;
+    for (const [a, b] of [[-w, -d], [w, -d], [w, d], [-w, d]]) { const p = P(a, b, 0); m = Math.min(m, sampleY(p[0], p[2])); }
+    return m;
+  };
+  for (const h of houses) {
+    const s = h.seed, w = h.w / 2, d = h.d / 2, sh = sampleSH(h.x, h.z);
+    const yb = footY(h.x, h.z, w, d, h.ang) - 0.0006;
+    const two = s > 0.88, wallH = two ? 0.0066 : 0.0032 + 0.0008 * ((s * 7) % 1);
+    const wall = WALLS[Math.floor(((s * 13) % 1) * WALLS.length)];
+    const roof = ROOFS[Math.floor(((s * 29) % 1) * ROOFS.length)];
+    addBox(g, h.x, h.z, yb, yb + wallH, w, d, h.ang, wall, sh, false);
+    addGable(g, h.x, h.z, yb + wallH, w, d, 0.0018 + 0.0008 * ((s * 3) % 1), h.ang, roof, wall, sh);
+  }
+  // Iglesia con torre
+  {
+    const [x, z] = toWorld(specials.church.u, specials.church.v);
+    const sh = sampleSH(x, z), ang = V.ang + Math.PI / 2, yb = footY(x, z, 0.0125, 0.0055, ang) - 0.0006;
+    const white = [0.92, 0.90, 0.85], tile = [0.62, 0.30, 0.22];
+    addBox(g, x, z, yb, yb + 0.0075, 0.0125, 0.0055, ang, white, sh, false);
+    addGable(g, x, z, yb + 0.0075, 0.0125, 0.0055, 0.0045, ang, tile, white, sh, 0.0005);
+    const [tx, tz] = toWorld(specials.church.u, specials.church.v + 0.0155);
+    addBox(g, tx, tz, yb, yb + 0.017, 0.0032, 0.0032, V.ang, white, sh, false);
+    addPyramid(g, tx, tz, yb + 0.017, 0.0036, 0.0036, 0.0055, V.ang, tile, sh);
+  }
+  // CEA Ildefonso de las Muñecas: tres pabellones en U alrededor de un patio
+  {
+    const { u, v } = specials.school, hs = SP / 2 - SW / 2 - 0.002;
+    const wall = [0.90, 0.87, 0.78], roof = [0.46, 0.53, 0.60];
+    const blocks = [[u, v - hs + 0.005, hs, 0.005, 0], [u - hs + 0.005, v + 0.004, hs - 0.008, 0.005, Math.PI / 2], [u + hs - 0.005, v + 0.004, hs - 0.008, 0.005, Math.PI / 2]];
+    for (const [bu, bv, hu, hv, rot] of blocks) {
+      const [x, z] = toWorld(bu, bv), ang = V.ang + rot, sh = sampleSH(x, z), yb = footY(x, z, hu, hv, ang) - 0.0006;
+      addBox(g, x, z, yb, yb + 0.0042, hu, hv, ang, wall, sh, false);
+      addGable(g, x, z, yb + 0.0042, hu, hv, 0.002, ang, roof, wall, sh);
+    }
+  }
+  // Carpas solares
+  for (let k = 0; k < 4; k++) {
+    const [x, z] = toWorld(specials.greenhouses.u - 0.018 + k * 0.012, specials.greenhouses.v);
+    const ang = V.ang + Math.PI / 2, sh = sampleSH(x, z), yb = footY(x, z, 0.012, 0.0035, ang) - 0.0005;
+    addBox(g, x, z, yb, yb + 0.0016, 0.012, 0.0035, ang, [0.60, 0.47, 0.34], sh, false);
+    addGable(g, x, z, yb + 0.0016, 0.012, 0.0035, 0.0018, ang, [0.86, 0.90, 0.92], [0.80, 0.85, 0.88], sh, 0.0002);
+  }
+  // Atrapanieblas (escala ×1,5 para que se lea en la maqueta) y tanque
+  {
+    const S = 1.5, dark = [0.13, 0.17, 0.14], post = [0.42, 0.36, 0.30];
+    for (let k = -1; k <= 1; k++) {
+      const x = A.x, z = A.z + k * 0.02, sh = sampleSH(x, z), yb = sampleY(x, z) - 0.0008;
+      const hw = 0.00625 * S;
+      addBox(g, x, z - hw, yb, yb + 0.0075 * S, 0.0004, 0.0004, 0, post, sh);
+      addBox(g, x, z + hw, yb, yb + 0.0075 * S, 0.0004, 0.0004, 0, post, sh);
+      addBox(g, x, z, yb + 0.0024 * S, yb + 0.0072 * S, 0.00025, hw, 0, dark, sh);
+    }
+    const tp = ROAD[ROAD.length - 2], sh = sampleSH(tp[0], tp[1]), yb = sampleY(tp[0], tp[1]) - 0.0005;
+    addCylinder(g, tp[0] + 0.006, tp[1], yb, yb + 0.0045, 0.0028, [0.27, 0.44, 0.62], sh);
+  }
+  for (const t of trees) addTree(g, t);
+  return new Float32Array(g.v);
+}
+
+// ================================================================================================
+// WebGL
+// ================================================================================================
+const canvas = document.getElementById('lienzo');
+const gl = canvas.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: false });
+
+const VERT_SRC = `#version 300 es
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec3 aNor;
+layout(location=2) in vec4 aA;
+uniform mat4 uVP;
+out vec3 vPos; out vec3 vNor; out vec4 vA;
+void main(){ vPos=aPos; vNor=aNor; vA=aA; gl_Position=uVP*vec4(aPos,1.0); }`;
+
+const FRAG_SRC = `#version 300 es
+precision highp float;
+in vec3 vPos; in vec3 vNor; in vec4 vA;
+uniform int uMode;
+uniform vec3 uSun, uSunCol, uCam;
+uniform float uTime, uFogOn, uContours, uBaseY;
+uniform vec2 uFog;
+uniform vec2 uRoad[16]; uniform int uRoadN;
+uniform vec2 uV; uniform float uVA, uSP, uSW;
+uniform vec4 uField;
+out vec4 outColor;
+
+float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
+float vnoise(vec2 p){ vec2 i=floor(p), f=fract(p), u=f*f*(3.-2.*f);
+  return mix(mix(hash(i),hash(i+vec2(1,0)),u.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),u.x), u.y); }
+float fbm(vec2 p){ float s=0., a=.5; for(int i=0;i<4;i++){ s+=a*vnoise(p); p=p*2.03+17.1; a*=.5; } return s; }
+float riverZ(float x){ return 0.66+0.07*sin(2.6*x+0.6)+0.025*sin(7.3*x+1.1); }
+vec2 vloc(vec2 p){ vec2 d=p-uV; float c=cos(uVA), s=sin(uVA); return vec2(d.x*c+d.y*s, -d.x*s+d.y*c); }
+float segD(vec2 p, vec2 a, vec2 b){ vec2 pa=p-a, ba=b-a; float h=clamp(dot(pa,ba)/dot(ba,ba),0.,1.); return length(pa-ba*h); }
+float aaBand(float d, float halfW){ float w=fwidth(d); return 1.-smoothstep(halfW-w, halfW+w, d); }
+
+vec3 terrainAlbedo(vec2 p, float e, vec3 n, out float wet){
+  float nn=fbm(p*9.);
+  float slope=1.-n.y;
+  // Parcelas (chacras) con bordes de pirca/arbustos
+  float ang=0.45+0.3*fbm(p*2.);
+  vec2 q=mat2(cos(ang),-sin(ang),sin(ang),cos(ang))*p*vec2(38.,22.);
+  q+=vec2(fbm(p*6.),fbm(p*6.+3.))*1.2;
+  vec2 id=floor(q), f=fract(q); float r=hash(id);
+  vec3 crop = r<.22? vec3(.33,.45,.19) : r<.40? vec3(.26,.36,.17) : r<.60? vec3(.58,.50,.31) : r<.78? vec3(.46,.34,.22) : vec3(.41,.52,.23);
+  crop*=.92+.16*fbm(p*90.);
+  float edge=min(min(f.x,1.-f.x),min(f.y,1.-f.y));
+  crop=mix(crop, vec3(.27,.33,.18), (1.-smoothstep(0.,.035,edge))*.45);
+  // Andenes: muros de contención cada 5 m en la ladera media
+  vec3 mid=mix(crop, vec3(.55,.50,.33), .35);
+  float tm=smoothstep(.45,.6,fbm(p*2.2+3.));
+  float st=fract(e/5.), w=fwidth(e/5.);
+  float riser=1.-smoothstep(0.,1.6*w, min(st,1.-st));
+  mid=mix(mid, vec3(.44,.40,.32), riser*tm*.85);
+  // Puna y matorral en la altura
+  vec3 puna=mix(vec3(.62,.56,.36), vec3(.50,.48,.30), smoothstep(.4,.7,fbm(p*14.)));
+  puna=mix(puna, vec3(.33,.37,.22), smoothstep(.55,.75,fbm(p*30.+7.))*.8);
+  float t1=smoothstep(3190.,3260.,e+40.*(nn-.5));
+  float t2=smoothstep(3380.,3470.,e+60.*(nn-.5));
+  vec3 alb=mix(mix(crop,mid,t1),puna,t2);
+  // Roca en las pendientes fuertes
+  float rk=smoothstep(.35,.6,slope+.15*(nn-.5));
+  alb=mix(alb, vec3(.47,.45,.41)*(.85+.3*fbm(p*40.)), rk);
+  // Quebrada: pradera, cascajo y agua
+  float dr=p.y-riverZ(p.x);
+  alb=mix(alb, vec3(.35,.47,.22)*(.9+.2*nn), exp(-pow(dr/.05,2.))*.7);
+  alb=mix(alb, vec3(.63,.61,.56), aaBand(abs(dr),.011));
+  wet=aaBand(abs(dr),.0045);
+  alb=mix(alb, vec3(.26,.37,.41), wet);
+  // Pueblo: tierra apisonada, calles, plaza y cancha
+  vec2 lc=vloc(p);
+  float vr=length(lc/vec2(.23,.14));
+  float vw=1.-smoothstep(.8,1.05,vr+.08*(nn-.5));
+  alb=mix(alb, vec3(.56,.47,.36)*(.9+.2*fbm(p*60.)), vw*.85);
+  vec2 g=abs(fract(lc/uSP+.5)-.5)*uSP;
+  alb=mix(alb, vec3(.68,.60,.47), aaBand(min(g.x,g.y), uSW*.5)*vw);
+  vec2 pl=abs(lc)-vec2(uSP*.5-uSW*.5);
+  float plz=1.-smoothstep(-.0008,.0008,max(pl.x,pl.y));
+  alb=mix(alb, vec3(.72,.70,.64), plz);
+  alb=mix(alb, vec3(.30,.45,.20), plz*(1.-smoothstep(-.0008,.0008,max(abs(lc.x),abs(lc.y-.004))-.009)));
+  vec2 fl=abs(lc-uField.xy)-uField.zw; float fd=max(fl.x,fl.y);
+  float fin=1.-smoothstep(-.0006,.0006,fd);
+  vec3 fcol=vec3(.64,.52,.38);
+  float lines=max(aaBand(abs(fd+.0018),.00035), max(aaBand(abs(lc.x-uField.x),.0003), aaBand(abs(length(lc-uField.xy)-.0068),.0003)));
+  fcol=mix(fcol, vec3(.95,.94,.9), lines*step(fd,-.0012));
+  alb=mix(alb, fcol, fin);
+  // Caminos
+  float rd=abs(p.y-(riverZ(p.x)-.055));
+  for(int i=0;i<15;i++){ if(i>=uRoadN-1) break; rd=min(rd, segD(p,uRoad[i],uRoad[i+1])); }
+  alb=mix(alb, vec3(.69,.60,.47), aaBand(rd,.0028));
+  return alb;
+}
+
+vec3 lit(vec3 alb, vec3 n, float sh, float ao){
+  vec3 sky=vec3(.62,.72,.86), gnd=vec3(.45,.40,.32);
+  float d=max(dot(n,uSun),0.)*sh;
+  vec3 amb=mix(gnd, sky, n.y*.5+.5)*ao;
+  return alb*(uSunCol*d*1.15 + amb*.62);
+}
+
+vec3 atmos(vec3 c){
+  vec3 rd=vPos-uCam; float L=length(rd);
+  if(uFogOn>.5){
+    float ry=abs(rd.y)<1e-5 ? 1e-5 : rd.y;
+    float t0=(uFog.x-uCam.y)/ry, t1=(uFog.y-uCam.y)/ry;
+    float ta=clamp(min(t0,t1),0.,1.), tb=clamp(max(t0,t1),0.,1.);
+    float seg=(tb-ta)*L;
+    vec2 wind=vec2(uTime*.018,uTime*.007);
+    // Banco de niebla que se apoya en la ladera (donde capta el atrapanieblas) y un velo tenue en el aire
+    float band=smoothstep(uFog.x-.05,uFog.x+.05,vPos.y)*(1.-smoothstep(uFog.y-.03,uFog.y+.09,vPos.y));
+    float dn=smoothstep(.36,.72, fbm(vPos.xz*3.2+wind));
+    vec3 mp=uCam+rd*(ta+tb)*.5;
+    float veil=(1.-exp(-seg*3.))*smoothstep(.45,.8, fbm(mp.xz*2.6+wind))*.45;
+    vec3 fc=vec3(.88,.90,.92)*(.74+.26*max(uSun.y,0.));
+    c=mix(c, fc, max(band*dn*.88, veil));
+  }
+  return mix(c, vec3(.76,.80,.86), (1.-exp(-L*.08))*.32);
+}
+
+void main(){
+  vec3 n=normalize(vNor);
+  vec3 col;
+  if(uMode==0){            // relieve
+    float wet;
+    vec3 alb=terrainAlbedo(vPos.xz, vA.x, n, wet);
+    col=lit(alb, n, vA.z, vA.y);
+    vec3 v=normalize(uCam-vPos), h=normalize(v+uSun);
+    col+=wet*pow(max(dot(n,h),0.),90.)*vA.z*.7;
+    if(uContours>.5){
+      float e=vA.x;
+      float l1=abs(fract(e/20.-.5)-.5)/fwidth(e/20.);
+      float l2=abs(fract(e/100.-.5)-.5)/fwidth(e/100.);
+      float minor=1.-smoothstep(.5,1.3,l1), major=1.-smoothstep(.9,1.9,l2);
+      col=mix(col, vec3(.30,.19,.10), max(minor*.42, major*.78));
+    }
+  } else if(uMode==1){     // corte lateral: estratos
+    float depth=vA.x-vPos.y;
+    float wob=.004*sin(vPos.x*40.+vPos.z*33.)+.006*fbm(vec2(vPos.x+vPos.z,vPos.y)*25.);
+    float band=floor((vPos.y-uBaseY+wob)/.016);
+    float k=mod(band,4.);
+    vec3 alb = k<1.? vec3(.55,.40,.27) : k<2.? vec3(.67,.56,.41) : k<3.? vec3(.48,.38,.31) : vec3(.61,.48,.34);
+    alb*=.88+.18*fbm(vec2(vPos.x+vPos.z,vPos.y)*90.);
+    if(depth<.007) alb=vec3(.31,.23,.15);
+    if(depth<.0012) alb=vec3(.33,.41,.21);
+    col=lit(alb, n, 1., .9);
+  } else if(uMode==2){     // base de madera
+    float gr=fbm(vec2(vPos.x*4.+vPos.z*.5, vPos.z*70.));
+    vec3 alb=mix(vec3(.30,.19,.11), vec3(.42,.28,.17), gr);
+    col=lit(alb, n, 1., .95);
+  } else {                 // casas, árboles y atrapanieblas
+    col=lit(vA.rgb, n, vA.w, .92);
+  }
+  col=atmos(col);
+  outColor=vec4(pow(col, vec3(1./1.05)), 1.);
+}`;
+
+function compile(type, src) {
+  const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+  return s;
+}
+let prog, U = {};
+function initGL() {
+  prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, VERT_SRC));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FRAG_SRC));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+  for (const n of ['uVP', 'uMode', 'uSun', 'uSunCol', 'uCam', 'uTime', 'uFogOn', 'uContours', 'uBaseY', 'uFog', 'uRoad', 'uRoadN', 'uV', 'uVA', 'uSP', 'uSW', 'uField'])
+    U[n] = gl.getUniformLocation(prog, n);
+  gl.enable(gl.DEPTH_TEST);
+}
+
+// Malla intercalada: posición(3) normal(3) atributos(4)
+function makeVAO(data, index) {
+  const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+  const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+  const st = 40;
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, st, 0);
+  gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, st, 12);
+  gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.FLOAT, false, st, 24);
+  let count = data.length / 10, ib = null;
+  if (index) { ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, index, gl.STATIC_DRAW); count = index.length; }
+  gl.bindVertexArray(null);
+  return { vao, vb, ib, count, indexed: !!index };
+}
+function freeVAO(m) { if (!m) return; gl.deleteVertexArray(m.vao); gl.deleteBuffer(m.vb); if (m.ib) gl.deleteBuffer(m.ib); }
+
+let terrainIdx = null;
+function terrainData() {
+  const d = new Float32Array(N * N * 10);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const k = j * N + i, o = k * 10;
+    d[o] = -1 + i * CELL; d[o + 1] = Y[k]; d[o + 2] = -1 + j * CELL;
+    d[o + 3] = NOR[k * 3]; d[o + 4] = NOR[k * 3 + 1]; d[o + 5] = NOR[k * 3 + 2];
+    d[o + 6] = HM[k]; d[o + 7] = AO[k]; d[o + 8] = SH[k]; d[o + 9] = 0;
+  }
+  if (!terrainIdx) {
+    terrainIdx = new Uint32Array((N - 1) * (N - 1) * 6);
+    let p = 0;
+    for (let j = 0; j < N - 1; j++) for (let i = 0; i < N - 1; i++) {
+      const a = j * N + i, b = a + 1, c = a + N, e = c + 1;
+      terrainIdx.set([a, c, b, b, c, e], p); p += 6;
+    }
+  }
+  return d;
+}
+function skirtData() {
+  const v = [];
+  const edges = [
+    { pts: i => [i, 0], n: [0, 0, -1] }, { pts: i => [i, N - 1], n: [0, 0, 1] },
+    { pts: i => [0, i], n: [-1, 0, 0] }, { pts: i => [N - 1, i], n: [1, 0, 0] },
+  ];
+  for (const e of edges) for (let i = 0; i < N - 1; i++) {
+    const [ia, ja] = e.pts(i), [ib, jb] = e.pts(i + 1);
+    const xa = -1 + ia * CELL, za = -1 + ja * CELL, xb = -1 + ib * CELL, zb = -1 + jb * CELL;
+    const ya = Y[ja * N + ia], yb = Y[jb * N + ib];
+    const P = (x, y, z, top) => v.push(x, y, z, e.n[0], e.n[1], e.n[2], top, 0, 0, 0);
+    P(xa, ya, za, ya); P(xb, yb, zb, yb); P(xb, BASE_Y, zb, yb);
+    P(xa, ya, za, ya); P(xb, BASE_Y, zb, yb); P(xa, BASE_Y, za, ya);
+  }
+  return new Float32Array(v);
+}
+function boardData() {
+  const g = new Geo(), e = 1.07;
+  const y0 = BASE_Y - 0.05, y1 = BASE_Y;
+  const ctr = [0, (y0 + y1) / 2, 0];
+  const b = [[-e, y0, -e], [e, y0, -e], [e, y0, e], [-e, y0, e]], t = [[-e, y1, -e], [e, y1, -e], [e, y1, e], [-e, y1, e]];
+  for (let i = 0; i < 4; i++) { const k = (i + 1) % 4; g.quad(b[i], b[k], t[k], t[i], [0, 0, 0], 1, ctr); }
+  g.quad(t[0], t[1], t[2], t[3], [0, 0, 0], 1, ctr);
+  return new Float32Array(g.v);
+}
+
+let M = {};
+function rebuild(recomputeSurface = true) {
+  if (recomputeSurface) buildSurface();
+  buildShadows(sunDir(hora));
+  freeVAO(M.terrain); freeVAO(M.skirt); freeVAO(M.objects);
+  const td = terrainData();                 // también crea los índices la primera vez
+  M.terrain = makeVAO(td, terrainIdx);
+  M.skirt = makeVAO(skirtData());
+  if (!M.board) M.board = makeVAO(boardData());
+  M.objects = makeVAO(buildObjects());
+  buildLabels();
+  dirty = true;
+}
+
+// ================================================================================================
+// Cámara orbital
+// ================================================================================================
+const cam = { yaw: 0.55, pitch: 0.58, dist: 3.2, tx: 0, ty: 0.32, tz: 0.05 };
+const CAM0 = { ...cam };
+const mat = {
+  persp(f, a, n, fa) { const t = 1 / Math.tan(f / 2); return new Float32Array([t / a, 0, 0, 0, 0, t, 0, 0, 0, 0, (fa + n) / (n - fa), -1, 0, 0, 2 * fa * n / (n - fa), 0]); },
+  look(e, c, u) {
+    let zx = e[0] - c[0], zy = e[1] - c[1], zz = e[2] - c[2]; let l = Math.hypot(zx, zy, zz); zx /= l; zy /= l; zz /= l;
+    let xx = u[1] * zz - u[2] * zy, xy = u[2] * zx - u[0] * zz, xz = u[0] * zy - u[1] * zx; l = Math.hypot(xx, xy, xz); xx /= l; xy /= l; xz /= l;
+    const yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
+    return new Float32Array([xx, yx, zx, 0, xy, yy, zy, 0, xz, yz, zz, 0,
+      -(xx * e[0] + xy * e[1] + xz * e[2]), -(yx * e[0] + yy * e[1] + yz * e[2]), -(zx * e[0] + zy * e[1] + zz * e[2]), 1]);
+  },
+  mul(a, b) { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s; } return o; },
+  inv(m) {
+    const a = m, o = new Float32Array(16);
+    const b00 = a[0] * a[5] - a[1] * a[4], b01 = a[0] * a[6] - a[2] * a[4], b02 = a[0] * a[7] - a[3] * a[4], b03 = a[1] * a[6] - a[2] * a[5];
+    const b04 = a[1] * a[7] - a[3] * a[5], b05 = a[2] * a[7] - a[3] * a[6], b06 = a[8] * a[13] - a[9] * a[12], b07 = a[8] * a[14] - a[10] * a[12];
+    const b08 = a[8] * a[15] - a[11] * a[12], b09 = a[9] * a[14] - a[10] * a[13], b10 = a[9] * a[15] - a[11] * a[13], b11 = a[10] * a[15] - a[11] * a[14];
+    const det = 1 / (b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06);
+    o[0] = (a[5] * b11 - a[6] * b10 + a[7] * b09) * det; o[1] = (a[2] * b10 - a[1] * b11 - a[3] * b09) * det;
+    o[2] = (a[13] * b05 - a[14] * b04 + a[15] * b03) * det; o[3] = (a[10] * b04 - a[9] * b05 - a[11] * b03) * det;
+    o[4] = (a[6] * b08 - a[4] * b11 - a[7] * b07) * det; o[5] = (a[0] * b11 - a[2] * b08 + a[3] * b07) * det;
+    o[6] = (a[14] * b02 - a[12] * b05 - a[15] * b01) * det; o[7] = (a[8] * b05 - a[10] * b02 + a[11] * b01) * det;
+    o[8] = (a[4] * b10 - a[5] * b08 + a[7] * b06) * det; o[9] = (a[1] * b08 - a[0] * b10 - a[3] * b06) * det;
+    o[10] = (a[12] * b04 - a[13] * b02 + a[15] * b00) * det; o[11] = (a[9] * b02 - a[8] * b04 - a[11] * b00) * det;
+    o[12] = (a[5] * b07 - a[4] * b09 - a[6] * b06) * det; o[13] = (a[0] * b09 - a[1] * b07 + a[2] * b06) * det;
+    o[14] = (a[13] * b01 - a[12] * b03 - a[14] * b00) * det; o[15] = (a[8] * b03 - a[9] * b01 + a[10] * b00) * det;
+    return o;
+  },
+};
+let VP = null, eye = [0, 0, 0];
+function updateCamera() {
+  const cp = Math.cos(cam.pitch);
+  eye = [cam.tx + cam.dist * cp * Math.sin(cam.yaw), cam.ty + cam.dist * Math.sin(cam.pitch), cam.tz + cam.dist * cp * Math.cos(cam.yaw)];
+  const P = mat.persp(0.62, canvas.width / canvas.height, Math.max(0.004, cam.dist * 0.01), 30);
+  VP = mat.mul(P, mat.look(eye, [cam.tx, cam.ty, cam.tz], [0, 1, 0]));
+}
+function project(p) {
+  const m = VP, x = p[0], y = p[1], z = p[2];
+  const cx = m[0] * x + m[4] * y + m[8] * z + m[12], cy = m[1] * x + m[5] * y + m[9] * z + m[13], cw = m[3] * x + m[7] * y + m[11] * z + m[15];
+  if (cw <= 0) return null;
+  return [(cx / cw * 0.5 + 0.5) * innerWidth, (1 - (cy / cw * 0.5 + 0.5)) * innerHeight];
+}
+
+// ================================================================================================
+// Etiquetas, norte, escala y lectura de altitud
+// ================================================================================================
+const fmtM = h => `${Math.round(h).toLocaleString('es-BO').replace(/[.,]/g, ' ')} m`;
+let LABELS = [];
+function buildLabels() {
+  let pk = 0;
+  for (let k = 1; k < N * N; k++) if (HM[k] > HM[pk]) pk = k;
+  const px = -1 + (pk % N) * CELL, pz = -1 + Math.floor(pk / N) * CELL;
+  const [sx, sz] = toWorld(specials.school.u, specials.school.v);
+  const [cx, cz] = toWorld(specials.church.u, specials.church.v);
+  const rx = 0.55;
+  const items = [
+    ['Cerro', px, pz, 0.01],
+    ['Titicachi', V.x + 0.03, V.z + 0.02, 0.012],
+    ['CEA Ildefonso de las Muñecas', sx, sz, 0.008],
+    ['Iglesia', cx, cz, 0.02],
+    ['Cancha', FIELD_W[0], FIELD_W[1], 0.004],
+    ['Atrapanieblas', A.x, A.z, 0.016],
+    ['Quebrada', rx, riverZ(rx), 0.004],
+  ];
+  const box = document.getElementById('etiquetas');
+  box.textContent = '';
+  LABELS = items.map(([name, x, z, lift]) => {
+    const el = document.createElement('div'); el.className = 'etiqueta';
+    const s = document.createElement('span'); s.textContent = name;
+    const sm = document.createElement('small'); sm.textContent = fmtM(sampleH(x, z));
+    s.appendChild(sm); el.appendChild(s); box.appendChild(el);
+    return { el, p: [x, sampleY(x, z) + lift, z] };
+  });
+}
+function updateOverlays() {
+  const show = document.getElementById('rotulos').checked;
+  for (const l of LABELS) {
+    const s = show && project(l.p);
+    l.el.style.display = s ? '' : 'none';
+    if (s) l.el.style.transform = `translate(${s[0]}px, ${s[1]}px) translate(-50%, -100%)`;
+    if (s) { l.el.style.left = '0'; l.el.style.top = '0'; }
+  }
+  // Norte: proyección de la dirección -z
+  const c = project([cam.tx, cam.ty, cam.tz]), nn = project([cam.tx, cam.ty, cam.tz - 0.3]);
+  if (c && nn) {
+    const a = Math.atan2(nn[0] - c[0], -(nn[1] - c[1]));
+    document.getElementById('aguja').setAttribute('transform', `rotate(${a * 180 / Math.PI})`);
+  }
+  // Escala: 200 m en el centro de la vista, a lo ancho de la pantalla
+  const rx = Math.cos(cam.yaw), rz = -Math.sin(cam.yaw);
+  const e1 = project([cam.tx, cam.ty, cam.tz]), e2 = project([cam.tx + rx * 200 / MPU, cam.ty, cam.tz + rz * 200 / MPU]);
+  if (e1 && e2) {
+    let px = Math.hypot(e2[0] - e1[0], e2[1] - e1[1]), m = 200;
+    if (px > 260) { px /= 2; m = 100; } else if (px < 60) { px *= 2.5; m = 500; }
+    document.getElementById('barra').style.width = `${px.toFixed(0)}px`;
+    document.getElementById('escalaTxt').textContent = `${m} m`;
+  }
+}
+// Rayo desde el cursor hasta el relieve
+function pickAltitude(mx, my) {
+  const inv = mat.inv(VP);
+  const nx = mx / innerWidth * 2 - 1, ny = 1 - my / innerHeight * 2;
+  const un = (x, y, z) => {
+    const w = inv[3] * x + inv[7] * y + inv[11] * z + inv[15];
+    return [(inv[0] * x + inv[4] * y + inv[8] * z + inv[12]) / w, (inv[1] * x + inv[5] * y + inv[9] * z + inv[13]) / w, (inv[2] * x + inv[6] * y + inv[10] * z + inv[14]) / w];
+  };
+  const a = un(nx, ny, -1), b = un(nx, ny, 1);
+  const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L = Math.hypot(...d);
+  const step = 0.004 / L;
+  let prev = null;
+  for (let t = 0; t < 1; t += step) {
+    const x = a[0] + d[0] * t, y = a[1] + d[1] * t, z = a[2] + d[2] * t;
+    if (Math.abs(x) > 1 || Math.abs(z) > 1) { prev = null; continue; }
+    if (y < sampleY(x, z)) {
+      return { x, z, h: sampleH(x, z) };
+    }
+    prev = t;
+  }
+  return null;
+}
+
+// ================================================================================================
+// Interacción
+// ================================================================================================
+let dirty = true, hora = 9.5;
+const pointers = new Map();
+let pinch = null;
+canvas.addEventListener('pointerdown', e => {
+  canvas.setPointerCapture(e.pointerId); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, b: e.button, shift: e.shiftKey });
+  canvas.classList.add('arrastrando');
+  if (pointers.size === 2) { const [p, q] = [...pointers.values()]; pinch = { d: Math.hypot(p.x - q.x, p.y - q.y), mx: (p.x + q.x) / 2, my: (p.y + q.y) / 2 }; }
+});
+canvas.addEventListener('pointermove', e => {
+  const p = pointers.get(e.pointerId);
+  if (!p) {
+    const r = pickAltitude(e.clientX, e.clientY);
+    document.getElementById('lectura').textContent = r ? `Altitud bajo el cursor: ${fmtM(r.h)}` : 'Pase el cursor sobre el relieve';
+    return;
+  }
+  const dx = e.clientX - p.x, dy = e.clientY - p.y;
+  p.x = e.clientX; p.y = e.clientY;
+  if (pointers.size === 2 && pinch) {
+    const [a, b] = [...pointers.values()];
+    const d = Math.hypot(a.x - b.x, a.y - b.y);
+    cam.dist = Math.min(6, Math.max(0.2, cam.dist * pinch.d / d)); pinch.d = d;
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2; pan(mx - pinch.mx, my - pinch.my); pinch.mx = mx; pinch.my = my;
+  } else if (p.b === 2 || p.shift || e.shiftKey) {
+    pan(dx, dy);
+  } else {
+    cam.yaw -= dx * 0.005;
+    cam.pitch = Math.min(1.45, Math.max(0.08, cam.pitch + dy * 0.004));
+  }
+  dirty = true;
+});
+function pan(dx, dy) {
+  const k = cam.dist * 0.0012, c = Math.cos(cam.yaw), s = Math.sin(cam.yaw);
+  // derecha de la cámara = (cos, -sen); adelante = (-sen, -cos): el relieve sigue al cursor
+  cam.tx -= (dx * c + dy * s) * k; cam.tz -= (-dx * s + dy * c) * k;
+  cam.tx = Math.max(-1, Math.min(1, cam.tx)); cam.tz = Math.max(-1, Math.min(1, cam.tz));
+}
+const endPointer = e => { pointers.delete(e.pointerId); if (pointers.size < 2) pinch = null; if (!pointers.size) canvas.classList.remove('arrastrando'); };
+canvas.addEventListener('pointerup', endPointer);
+canvas.addEventListener('pointercancel', endPointer);
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  cam.dist = Math.min(6, Math.max(0.2, cam.dist * Math.exp(e.deltaY * 0.0011))); dirty = true;
+}, { passive: false });
+canvas.addEventListener('dblclick', () => { Object.assign(cam, CAM0); dirty = true; });
+document.getElementById('inicio').addEventListener('click', () => { Object.assign(cam, CAM0); dirty = true; });
+
+const exagIn = document.getElementById('exag'), horaIn = document.getElementById('hora');
+const fmtHora = t => `${String(Math.floor(t)).padStart(2, '0')}:${String(Math.round((t % 1) * 60)).padStart(2, '0')}`;
+exagIn.addEventListener('input', () => { document.getElementById('exagTxt').textContent = `×${Number(exagIn.value).toFixed(1).replace('.', ',')}`; });
+exagIn.addEventListener('change', () => { exag = Number(exagIn.value); rebuild(true); });
+horaIn.addEventListener('input', () => { hora = Number(horaIn.value); document.getElementById('horaTxt').textContent = fmtHora(hora); dirty = true; });
+horaIn.addEventListener('change', () => { rebuild(false); });
+for (const id of ['curvas', 'niebla', 'rotulos']) document.getElementById(id).addEventListener('change', () => { dirty = true; });
+
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.round(innerWidth * dpr); canvas.height = Math.round(innerHeight * dpr);
+  dirty = true;
+}
+addEventListener('resize', resize);
+
+// ================================================================================================
+// Dibujo
+// ================================================================================================
+const t0 = performance.now();
+function draw(now) {
+  const fog = document.getElementById('niebla').checked, spin = document.getElementById('giro').checked;
+  if (spin) { cam.yaw += 0.0012; dirty = true; }
+  if (fog) dirty = true;          // la niebla se mueve con el viento
+  if (dirty) {
+    dirty = false;
+    updateCamera();
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.useProgram(prog);
+    const sun = sunDir(hora), low = 1 - Math.min(1, sun[1] / 0.6);
+    gl.uniformMatrix4fv(U.uVP, false, VP);
+    gl.uniform3fv(U.uSun, sun);
+    gl.uniform3f(U.uSunCol, 1.0, lerp(0.96, 0.78, low), lerp(0.90, 0.58, low));
+    gl.uniform3fv(U.uCam, eye);
+    gl.uniform1f(U.uTime, (now - t0) / 1000);
+    gl.uniform1f(U.uFogOn, fog ? 1 : 0);
+    gl.uniform1f(U.uContours, document.getElementById('curvas').checked ? 1 : 0);
+    gl.uniform1f(U.uBaseY, BASE_Y);
+    gl.uniform2f(U.uFog, toY(FOG_M[0]), toY(FOG_M[1]));
+    const rd = new Float32Array(32); ROAD.forEach((p, i) => { rd[i * 2] = p[0]; rd[i * 2 + 1] = p[1]; });
+    gl.uniform2fv(U.uRoad, rd); gl.uniform1i(U.uRoadN, ROAD.length);
+    gl.uniform2f(U.uV, V.x, V.z); gl.uniform1f(U.uVA, V.ang); gl.uniform1f(U.uSP, SP); gl.uniform1f(U.uSW, SW);
+    gl.uniform4f(U.uField, FIELD.u, FIELD.v, FIELD.hu, FIELD.hv);
+    const drawM = (m, mode) => {
+      gl.uniform1i(U.uMode, mode); gl.bindVertexArray(m.vao);
+      if (m.indexed) gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_INT, 0); else gl.drawArrays(gl.TRIANGLES, 0, m.count);
+    };
+    drawM(M.board, 2); drawM(M.skirt, 1); drawM(M.terrain, 0); drawM(M.objects, 3);
+    updateOverlays();
+  }
+  requestAnimationFrame(draw);
+}
+
+// ================================================================================================
+// Inicio
+// ================================================================================================
+function fail(msg) {
+  const c = document.getElementById('cargando');
+  c.innerHTML = '';
+  const d = document.createElement('div'); d.className = 'error'; d.textContent = msg; c.appendChild(d);
+}
+if (!gl) {
+  fail('Este navegador no tiene WebGL 2. Abra la maqueta en una versión reciente de Firefox, Chrome o Edge.');
+} else {
+  setTimeout(() => {   // deja pintar el aviso de carga antes del cálculo
+    try {
+      initGL();
+      resize();
+      buildHeights();
+      buildSurface();
+      placeAll();
+      rebuild(false);
+      document.getElementById('cargando').remove();
+      requestAnimationFrame(draw);
+    } catch (err) {
+      fail(`No se pudo construir la maqueta: ${err.message}`);
+      console.error(err);
+    }
+  }, 30);
+}
+</script>
+</body>
+</html>

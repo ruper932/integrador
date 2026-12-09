@@ -56,6 +56,11 @@ class Device(Base, TimestampMixin):
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Versión de firmware que la estación debe instalar por OTA (vacío: ninguna pendiente).
     target_firmware_id: Mapped[int | None] = mapped_column(ForeignKey("firmware_releases.id"))
+    # Desde cuándo puede instalarla (vacío: en la próxima consulta de la estación).
+    firmware_scheduled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Cuándo descargó la versión asignada (en curso hasta que informe la versión nueva) y cuándo terminó.
+    firmware_download_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    firmware_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     sample_interval_s: Mapped[int] = mapped_column(
         Integer, default=DEFAULT_SAMPLE_INTERVAL, server_default=str(DEFAULT_SAMPLE_INTERVAL)
     )

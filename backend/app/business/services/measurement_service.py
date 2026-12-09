@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy.orm import Session
 
 from app.business.rules.connection import connection_state, is_stale, reconnect_attempt
+from app.business.rules.dates import ensure_date_range
 from app.core.clock import utcnow
 from app.core.config import get_settings
 from app.core.errors import BusinessRuleError, NotFoundError
@@ -129,8 +130,7 @@ class MeasurementService:
 
     def search(self, **filters: object) -> tuple[Sequence[SensorReading], int]:
         date_from, date_to = filters.get("date_from"), filters.get("date_to")
-        if isinstance(date_from, datetime) and isinstance(date_to, datetime) and date_from > date_to:
-            raise BusinessRuleError("La fecha inicial debe ser anterior a la final.", code="rango_invalido")
+        ensure_date_range(date_from, date_to, allow_equal=True)  # type: ignore[arg-type]
         return self.readings.search(**filters)  # type: ignore[arg-type]
 
     @staticmethod
@@ -246,8 +246,7 @@ class MeasurementService:
             raise NotFoundError("Tipo de sensor no encontrado.")
         date_to = date_to or utcnow()
         date_from = date_from or date_to - timedelta(days=7)
-        if date_from >= date_to:
-            raise BusinessRuleError("La fecha inicial debe ser anterior a la final.", code="rango_invalido")
+        ensure_date_range(date_from, date_to)
         if (date_to - date_from) / _BUCKET_SIZES[bucket] > MAX_SERIES_POINTS:
             raise BusinessRuleError(
                 "El rango solicitado genera demasiados puntos; use un intervalo mayor.", code="rango_muy_amplio"

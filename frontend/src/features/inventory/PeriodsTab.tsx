@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 
+import { FormActions, FormDialog } from '@/components/FormDialog'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { ErrorAlert, Field, Loading, StatusBadge } from '@/components/common'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -54,12 +55,14 @@ function PeriodForm({ onDone }: { onDone: () => void }) {
   return (
     <form
       onSubmit={form.handleSubmit((v) => create.mutate(v))}
-      className="grid gap-3 sm:grid-cols-[1fr_11rem_11rem_auto] sm:items-start"
+      className="grid gap-3 sm:grid-cols-2 sm:items-start"
       noValidate
     >
-      <Field label="Nombre del periodo" htmlFor="p-name" error={errors.name?.message}>
-        <Input id="p-name" placeholder="Octubre 2026 / Gestión 2026" {...form.register('name')} />
-      </Field>
+      <div className="col-span-full">
+        <Field label="Nombre del periodo" htmlFor="p-name" error={errors.name?.message}>
+          <Input id="p-name" placeholder="Octubre 2026 / Gestión 2026" {...form.register('name')} />
+        </Field>
+      </div>
       <Field label="Desde" htmlFor="p-start" error={errors.start_date?.message}>
         <Input id="p-start" type="date" {...form.register('start_date')} />
       </Field>
@@ -67,14 +70,10 @@ function PeriodForm({ onDone }: { onDone: () => void }) {
         {/* La fecha final depende de la inicial. */}
         <Input id="p-end" type="date" min={start || undefined} {...form.register('end_date')} />
       </Field>
-      <div className="sm:pt-6">
-        <Button type="submit" disabled={create.isPending}>
-          Abrir periodo
-        </Button>
-      </div>
-      <div className="sm:col-span-4">
+      <div className="col-span-full">
         <ErrorAlert error={create.error} />
       </div>
+      <FormActions submitLabel="Abrir periodo" pendingLabel="Abriendo…" pending={create.isPending} onCancel={onDone} />
     </form>
   )
 }
@@ -303,17 +302,19 @@ export function PeriodsTab() {
           se congelan los saldos valorizados (costo promedio ponderado).
         </p>
         {canManage && (
-          <Button onClick={() => setShowForm(!showForm)}>
+          <Button onClick={() => setShowForm(true)}>
             <Plus /> Periodo
           </Button>
         )}
       </div>
       {showForm && (
-        <Card>
-          <CardContent>
-            <PeriodForm onDone={() => setShowForm(false)} />
-          </CardContent>
-        </Card>
+        <FormDialog
+          title="Abrir periodo de inventario"
+          description="Al cerrarlo se registra el conteo físico y se congelan los saldos valorizados."
+          onClose={() => setShowForm(false)}
+        >
+          <PeriodForm onDone={() => setShowForm(false)} />
+        </FormDialog>
       )}
       <ErrorAlert error={periods.error} />
       {periods.isLoading && <Loading />}

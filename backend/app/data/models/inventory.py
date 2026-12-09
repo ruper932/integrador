@@ -5,6 +5,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from sqlalchemy import (
+    JSON,
     Boolean,
     CheckConstraint,
     Date,
@@ -249,3 +250,29 @@ class InventoryPeriodBalance(Base):
     closing_value: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
 
     item: Mapped[InventoryItem] = relationship(lazy="joined")
+
+
+class MaintenanceReport(Base):
+    """Informe que el personal de mantenimiento envía al director sobre los mantenimientos de un periodo.
+
+    Guarda los mantenimientos incluidos al enviarlo: el informe no cambia si después se registran otros.
+    """
+
+    __tablename__ = "maintenance_reports"
+    __table_args__ = (CheckConstraint("period_from <= period_to", name="periodo_valido"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    author_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    period_from: Mapped[date] = mapped_column(Date)
+    period_to: Mapped[date] = mapped_column(Date)
+    title: Mapped[str] = mapped_column(String(150), server_default="Informe de mantenimiento")
+    observations: Mapped[str] = mapped_column(Text)  # resumen del trabajo realizado
+    findings: Mapped[str | None] = mapped_column(Text)  # problemas encontrados
+    recommendations: Mapped[str | None] = mapped_column(Text)  # recomendaciones y repuestos a comprar
+    pending_work: Mapped[str | None] = mapped_column(Text)  # pendientes para el periodo siguiente
+    # Filtros con que se eligieron los mantenimientos, ya legibles ({"Dispositivo": "esp32-01"}).
+    filters: Mapped[dict[str, str]] = mapped_column(JSON, default=dict, server_default="{}")
+    record_ids: Mapped[list[int]] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+
+    author: Mapped[User] = relationship(lazy="joined")

@@ -15,10 +15,11 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backend"))
 from app.business.ml.inference import predict  # noqa: E402
+from entrenar_evaluar import MODEL_VERSION  # noqa: E402
 
 
 def main(output_dir: Path) -> list[dict]:
-    artifact = joblib.load(next(output_dir.glob("modelo_*.joblib")))
+    artifact = joblib.load(output_dir / f"modelo_{MODEL_VERSION}.joblib")
     data = pd.read_csv(output_dir / "dataset_diario.csv", index_col="fecha", parse_dates=True)
     last = data.iloc[-1]
     examples = [predict(artifact, last, str((data.index[-1] + pd.Timedelta(days=1)).date()))]

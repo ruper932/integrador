@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Query
 from pydantic import AwareDatetime
 
+from app.business.services.firmware_service import FirmwareService
 from app.business.services.ingestion_service import IncomingReading, IngestionService
 from app.business.services.measurement_service import LIVE_MAX_MINUTES, MeasurementService
 from app.core.permissions import Permission
@@ -74,6 +75,7 @@ def receive_batch(payload: BatchIn, db: DbSession, device: CurrentDevice) -> Bat
             for r in outcome.results
         ],
         sample_interval_s=device.sample_interval_s,
+        firmware_update=FirmwareService(db).update_due(device),
     )
 
 

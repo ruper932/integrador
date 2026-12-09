@@ -84,6 +84,7 @@ class NotificationOut(ORMModel):
     message: str
     incident_report_id: int | None
     relocation_id: int | None
+    maintenance_report_id: int | None
     created_at: datetime
     read_at: datetime | None
 

@@ -6,6 +6,7 @@ import { useForm } from 'react-hook-form'
 import { useSearchParams } from 'react-router'
 import { z } from 'zod'
 
+import { FormActions, FormDialog } from '@/components/FormDialog'
 import { EmptyState, ErrorAlert, Field, Loading, NativeSelect, NextStepCard, Notice, PageHeader, Pagination, StatCard, YourTurnBadge } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -67,7 +68,7 @@ const reportSchema = z
   .refine((v) => !v.sensor_id || v.device_id, { message: 'Seleccione primero el dispositivo', path: ['sensor_id'] })
 type ReportValues = z.infer<typeof reportSchema>
 
-function ReportForm({ onDone }: { onDone: (incident: Incident) => void }) {
+function ReportForm({ onDone, onCancel }: { onDone: (incident: Incident) => void; onCancel?: () => void }) {
   const qc = useQueryClient()
   const devices = useDevices()
   const sensors = useSensors()
@@ -147,11 +148,15 @@ function ReportForm({ onDone }: { onDone: (incident: Incident) => void }) {
         </Field>
       </div>
       <ErrorAlert error={create.error} />
-      <div>
-        <Button type="submit" disabled={create.isPending}>
-          Enviar reporte
-        </Button>
-      </div>
+      {onCancel ? (
+        <FormActions submitLabel="Enviar reporte" pendingLabel="Enviando…" pending={create.isPending} onCancel={onCancel} />
+      ) : (
+        <div>
+          <Button type="submit" disabled={create.isPending}>
+            Enviar reporte
+          </Button>
+        </div>
+      )}
     </form>
   )
 }
@@ -419,7 +424,7 @@ export function IncidentsPage() {
           {can('incidencias.reportar') && (
             <Button
               onClick={() => {
-                setShowForm(!showForm)
+                setShowForm(true)
                 setSent(null)
               }}
             >
@@ -436,18 +441,22 @@ export function IncidentsPage() {
         </Notice>
       )}
       {showForm && (
-        <Card className="mb-5">
-          <CardContent>
-            <ReportForm
-              onDone={(incident) => {
-                setShowForm(false)
-                setSent(incident)
-                setScope('mine')
-                setOffset(0)
-              }}
-            />
-          </CardContent>
-        </Card>
+        <FormDialog
+          size="lg"
+          title="Nuevo reporte de incidencia"
+          description="Describa la falla; el personal de mantenimiento recibirá un aviso."
+          onClose={() => setShowForm(false)}
+        >
+          <ReportForm
+            onCancel={() => setShowForm(false)}
+            onDone={(incident) => {
+              setShowForm(false)
+              setSent(incident)
+              setScope('mine')
+              setOffset(0)
+            }}
+          />
+        </FormDialog>
       )}
 
       <MediumAlertReminders onOpen={open} />

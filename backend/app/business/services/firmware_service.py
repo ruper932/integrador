@@ -10,13 +10,15 @@ import hashlib
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime
 
 from sqlalchemy.orm import Session
 
-from app.business.rules.firmware import firmware_version
+from app.business.rules.firmware import UpdateState, check_schedule, firmware_version, update_state
 from app.business.services.audit_service import AuditService
 from app.business.services.context import RequestContext
 from app.business.services.device_service import DeviceService
+from app.core.clock import utcnow
 from app.core.config import get_settings
 from app.core.errors import BusinessRuleError, ConflictError, NotFoundError
 from app.data.models.iot import Device, FirmwareRelease
@@ -92,8 +94,18 @@ class FirmwareService:
         self.session.commit()
         return release
 
-    def assign(self, ctx: RequestContext, release_id: int | None, device_ids: Sequence[int]) -> list[Device]:
-        """Asigna una versión (o ninguna) a las estaciones. Asignar una versión anterior es un retroceso válido."""
+    def assign(
+        self,
+        ctx: RequestContext,
+        release_id: int | None,
+        device_ids: Sequence[int],
+        scheduled_at: datetime | None = None,
+    ) -> list[Device]:
+        """Asigna una versión (o ninguna) a las estaciones, para instalarla ya o desde una fecha programada.
+
+        Asignar una versión anterior es un retroceso válido; sin versión se cancela la actualización pendiente.
+        """
+        check_schedule(scheduled_at, now=utcnow(), has_release=release_id is not None)
         release = None
         if release_id is not None:
             release = self.releases.get(release_id)
@@ -105,13 +117,20 @@ class FirmwareService:
             if device is None:
                 raise NotFoundError(f"Dispositivo {device_id} no encontrado.")
             device.target_firmware = release
+            device.firmware_scheduled_at = scheduled_at
+            device.firmware_download_started_at = None
+            device.firmware_updated_at = None
             devices.append(device)
         self.audit.record(
             ctx,
             "firmware.asignar",
             entity_type="firmware_release",
             entity_id=release_id,
-            details={"version": release.version if release else None, "dispositivos": [d.code for d in devices]},
+            details={
+                "version": release.version if release else None,
+                "dispositivos": [d.code for d in devices],
+                "programada": scheduled_at.isoformat() if scheduled_at else None,
+            },
         )
         self.session.commit()
         return devices
@@ -120,8 +139,9 @@ class FirmwareService:
         """Imagen que la estación debe instalar, o None si ya ejecuta la asignada (o no hay asignación)."""
         release = device.target_firmware
         current = running_version or device.firmware_version
-        if release is None or release.version == current:
+        if not self._due(device) or release is None or release.version == current:
             return None
+        device.firmware_download_started_at = utcnow()  # «actualizando» hasta que informe la versión nueva
         self.audit.record(
             ctx,
             "firmware.descargar",
@@ -131,6 +151,29 @@ class FirmwareService:
         )
         self.session.commit()
         return release
+
+    @staticmethod
+    def _due(device: Device) -> bool:
+        """Hay una versión asignada y ya llegó su fecha programada (o no tiene)."""
+        scheduled = device.firmware_scheduled_at
+        return device.target_firmware is not None and (scheduled is None or utcnow() >= scheduled)
+
+    @staticmethod
+    def state(device: Device) -> UpdateState:
+        return update_state(
+            target=device.target_firmware_version,
+            running=device.firmware_version,
+            scheduled_at=device.firmware_scheduled_at,
+            download_started_at=device.firmware_download_started_at,
+            now=utcnow(),
+        )
+
+    def update_due(self, device: Device) -> bool:
+        """Indica a la estación, al responder su lote, que consulte ya la actualización (sin esperar la hora).
+
+        Mientras está «actualizando» no se repite el aviso: una imagen que falla no se descarga en cada lote.
+        """
+        return self.state(device) in ("en_espera", "reintentando")
 
     # --- Primera instalación por USB (desde el navegador) ---------------------------------
 

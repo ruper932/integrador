@@ -46,9 +46,18 @@ simuladas, inventario y mantenimientos):
 cd backend && .venv/bin/python -m app.cli seed-demo
 ```
 
-Sobre una base que ya tiene la demostración, el mismo comando completa las lecturas simuladas desde la
-última hasta ahora (útil para que el modelo provisional tenga datos recientes). Son datos simulados: no
-deben usarse para entrenar el modelo real.
+Las lecturas siguen el clima real de Titicachi (NASA POWER, misma fecha y hora de 2025) con la niebla y el
+volumen de la fórmula física, igual que el modelo vigente. Sobre una base que ya tiene la demostración, el
+mismo comando completa las lecturas desde la última hasta ahora y, si la base lleva semanas sin actividad,
+agrega compras, mantenimientos y reportes recientes. Son datos simulados: no deben usarse para entrenar el
+modelo real.
+
+```bash
+# Volver a generar todas las lecturas de las estaciones de demostración (borra las anteriores; solo desarrollo)
+.venv/bin/python -m app.cli seed-demo --reemplazar-lecturas
+# Recalcular las predicciones guardadas de los últimos 40 días (p. ej., tras completar lecturas que faltaban)
+.venv/bin/python -m app.cli record-predictions --dias 40 --recalcular
+```
 
 ## Desarrollo
 

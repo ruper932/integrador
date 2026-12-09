@@ -26,6 +26,11 @@ import {
 } from "@/components/ui/table";
 import { ChartOrTable } from "@/features/analysis/charts";
 import type { FilterValues } from "@/features/reports/ReportFilterField";
+import {
+  hasRangeErrors,
+  rangeErrors,
+  useDateBoundsContext,
+} from "@/features/reports/dateBounds";
 import { buildParams } from "@/features/reports/params";
 import { api } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
@@ -300,9 +305,10 @@ export function ReportCharts({
 }) {
   const [open, setOpen] = useState(true);
   const missing = report.filters.filter((f) => f.required && !values[f.key]);
-  const badRange = Boolean(
-    values.date_from && values.date_to && values.date_from >= values.date_to,
-  );
+  const bounds = useDateBoundsContext();
+  const badRange =
+    report.filters.some((f) => f.key === "date_range") &&
+    hasRangeErrors(rangeErrors(values, bounds));
   const { format: _format, ...params } = buildParams(report, values, "xlsx");
   const charts = useQuery({
     queryKey: ["reports", "charts", params],

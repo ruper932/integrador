@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.business.rules.connection import connection_state, reconnect_attempt
 from app.business.services.auth_service import AuthService
+from app.business.services.firmware_service import FirmwareService
 from app.core.clock import utcnow
 from app.core.errors import UnauthorizedError
 from app.core.permissions import Permission
@@ -25,7 +26,8 @@ WATCH_PERMISSIONS = (Permission.DASHBOARD_READ, Permission.INFRASTRUCTURE_READ, 
 
 @dataclass(frozen=True)
 class StationState:
-    devices: frozenset[tuple[int, str, str, int | None]]  # (id, estado, conexión, intento de reconexión)
+    # (id, estado, conexión, intento de reconexión, estado de la actualización de firmware)
+    devices: frozenset[tuple[int, str, str, int | None, str]]
     sensors: frozenset[tuple[int, str]]  # (id, estado)
     last_reading_id: int
 
@@ -56,6 +58,7 @@ class LiveStateService:
                     d.status,
                     connection_state(d.last_seen_at, d.sample_interval_s, now),
                     reconnect_attempt(d.last_seen_at, d.sample_interval_s, now),
+                    FirmwareService.state(d),
                 )
                 for d in devices
             ),

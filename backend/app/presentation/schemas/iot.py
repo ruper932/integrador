@@ -5,8 +5,10 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import AwareDatetime, BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field, computed_field
 
+from app.business.rules.firmware import UpdateState, update_state
+from app.core.clock import utcnow
 from app.presentation.schemas.common import ORMModel
 
 CODE_PATTERN = r"^[A-Za-z0-9_.-]{2,40}$"
@@ -162,6 +164,21 @@ class DeviceOut(ORMModel):
     description: str | None
     firmware_version: str | None
     target_firmware_version: str | None = Field(default=None, description="Versión asignada para instalar por OTA")
+    firmware_scheduled_at: datetime | None = Field(default=None, description="Desde cuándo puede instalarla")
+    firmware_download_started_at: datetime | None = Field(default=None, description="Cuándo descargó la versión")
+    firmware_updated_at: datetime | None = Field(default=None, description="Cuándo terminó de actualizarse")
+
+    @computed_field(description="sin_asignar, programada, en_espera, actualizando, reintentando o actualizada")
+    @property
+    def firmware_update_state(self) -> UpdateState:
+        return update_state(
+            target=self.target_firmware_version,
+            running=self.firmware_version,
+            scheduled_at=self.firmware_scheduled_at,
+            download_started_at=self.firmware_download_started_at,
+            now=utcnow(),
+        )
+
     status: str
     fog_collector_id: int | None
     last_seen_at: datetime | None
@@ -249,6 +266,9 @@ class BatchResultOut(BaseModel):
     duplicates: int
     results: list[ReadingResultOut]
     sample_interval_s: int = Field(description="Intervalo de muestreo que la estación debe aplicar desde ahora")
+    firmware_update: bool = Field(
+        default=False, description="Tiene una versión de firmware lista para instalar: debe consultarla ya"
+    )
 
 
 class ReadingOut(ORMModel):

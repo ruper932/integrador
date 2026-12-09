@@ -24,6 +24,7 @@ class Permission(StrEnum):
     INVENTORY_MANAGE = "inventario.gestionar"
     MAINTENANCE_READ = "mantenimiento.consultar"
     MAINTENANCE_REGISTER = "mantenimiento.registrar"
+    MAINTENANCE_SUPERVISE = "mantenimiento.supervisar"
     INCIDENTS_REPORT = "incidencias.reportar"
     INCIDENTS_ATTEND = "incidencias.atender"
     INCIDENTS_SUPERVISE = "incidencias.supervisar"
@@ -52,6 +53,7 @@ PERMISSION_DESCRIPTIONS: dict[Permission, str] = {
     Permission.INVENTORY_MANAGE: "Gestionar inventario de repuestos",
     Permission.MAINTENANCE_READ: "Consultar mantenimientos",
     Permission.MAINTENANCE_REGISTER: "Registrar mantenimientos",
+    Permission.MAINTENANCE_SUPERVISE: "Recibir y consultar los informes de mantenimiento del personal",
     Permission.INCIDENTS_REPORT: "Reportar incidencias y seguir el estado de los propios reportes",
     Permission.INCIDENTS_ATTEND: "Recibir, aceptar y atender reportes de incidencia",
     Permission.INCIDENTS_SUPERVISE: "Consultar todos los reportes de incidencia y su seguimiento",

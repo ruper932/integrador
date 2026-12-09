@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
 
+from app.business.rules.dates import ensure_date_range
 from app.business.rules.statistics import describe, pearson, strength
 from app.business.services.context import RequestContext
 from app.business.services.inventory_service import InventoryService
@@ -58,8 +59,7 @@ class AnalysisService:
     ) -> dict[str, Any]:
         date_to = date_to or utcnow()
         date_from = date_from or date_to - timedelta(days=30)
-        if date_from >= date_to:
-            raise BusinessRuleError("La fecha inicial debe ser anterior a la final.", code="rango_invalido")
+        ensure_date_range(date_from, date_to)
         if date_to - date_from > timedelta(days=MAX_DAYS):
             raise BusinessRuleError("El periodo de análisis no puede superar tres años.", code="rango_muy_amplio")
         codes = ctx.user.permission_codes if ctx.user else set()

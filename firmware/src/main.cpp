@@ -11,6 +11,8 @@
 //     aplica desde el ciclo siguiente y se guarda en la memoria no volátil.
 //  6. Tras cada muestreo (y como máximo una vez por hora) consulta si el sistema le asignó otra versión
 //     de firmware; si es así la descarga, el cliente verifica el MD5, la instala y reinicia (OTA).
+//     Si la respuesta del lote indica `firmware_update` (actualización asignada o programada que ya
+//     llegó a su fecha), la consulta en ese mismo ciclo, sin esperar la hora.
 
 #include <ArduinoJson.h>
 #include <BME280I2C.h>
@@ -29,6 +31,8 @@
 #endif
 
 constexpr int PIN_STATUS_LED = 2;
+constexpr uint32_t LED_ON_MS = 4000;     // ciclo del LED con comunicación correcta: 4 s encendido…
+constexpr uint32_t LED_CYCLE_MS = 6000;  // …y 2 s apagado
 constexpr size_t BATCH_SIZE = 50;
 constexpr uint32_t COMM_LOSS_WARNING_MS = 30UL * 60UL * 1000UL;
 constexpr uint32_t FIRMWARE_CHECK_MS = 60UL * 60UL * 1000UL;
@@ -195,11 +199,15 @@ static void ensureWifi() {
 }
 
 // Aplica el intervalo de muestreo que el servidor indica en la respuesta del lote.
-static void applySampleInterval(const String &response) {
+static void applyServerResponse(const String &response) {
   JsonDocument filter;
   filter["sample_interval_s"] = true;
+  filter["firmware_update"] = true;
   JsonDocument doc;
   if (deserializeJson(doc, response, DeserializationOption::Filter(filter)) != DeserializationError::Ok) return;
+  if (doc["firmware_update"] | false) {
+    firmwareChecked = false;  // el servidor tiene una versión lista: consultarla tras este muestreo
+  }
   uint32_t seconds = doc["sample_interval_s"] | 0u;
   if (seconds < MIN_SAMPLE_SECONDS || seconds > MAX_SAMPLE_SECONDS || seconds == cfg.sampleSeconds) return;
   cfg.sampleSeconds = seconds;
@@ -237,7 +245,7 @@ static bool sendPending() {
   http.end();
 
   if (status == 200) {
-    applySampleInterval(response);
+    applyServerResponse(response);
     // El servidor confirmó el lote (aceptadas, observadas, rechazadas o duplicadas): se eliminan de la cola.
     pending::drop(n);
     lastSuccessMs = millis();
@@ -282,8 +290,10 @@ static void checkFirmware() {
 
 static void reportCommunicationState() {
   bool lost = millis() - lastSuccessMs > COMM_LOSS_WARNING_MS;
-  // LED encendido fijo: comunicación correcta. Parpadeo: sin comunicación con el servidor.
-  digitalWrite(PIN_STATUS_LED, lost ? (millis() / 500) % 2 : HIGH);
+  // Comunicación correcta: 4 s encendido y 2 s apagado (desde la 0.3.8; distingue la versión a simple vista).
+  // Sin comunicación con el servidor: parpadeo rápido (medio segundo).
+  bool on = lost ? (millis() / 500) % 2 : millis() % LED_CYCLE_MS < LED_ON_MS;
+  digitalWrite(PIN_STATUS_LED, on ? HIGH : LOW);
   static uint32_t lastLog = 0;
   if (lost && millis() - lastLog > 60000) {
     lastLog = millis();

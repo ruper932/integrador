@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 
@@ -90,12 +90,27 @@ describe('ProfilePage', () => {
 
   it('valida la nueva contraseña antes de enviarla', async () => {
     const { post } = renderPage()
-    await userEvent.type(await screen.findByLabelText('Contraseña actual'), 'Actual-2026x')
-    await userEvent.type(screen.getByLabelText('Nueva contraseña'), 'rquispe2026x')
-    await userEvent.type(screen.getByLabelText('Repita la nueva contraseña'), 'otra')
-    await userEvent.click(screen.getByRole('button', { name: 'Cambiar contraseña' }))
+    // El cambio de contraseña se abre en una ventana desde la tarjeta «Cuenta».
+    await userEvent.click(await screen.findByRole('button', { name: 'Cambiar contraseña' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Cambiar contraseña' })
+    await userEvent.type(within(dialog).getByLabelText('Contraseña actual'), 'Actual-2026x')
+    await userEvent.type(within(dialog).getByLabelText('Nueva contraseña'), 'rquispe2026x')
+    await userEvent.type(within(dialog).getByLabelText('Repita la nueva contraseña'), 'otra')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cambiar contraseña' }))
     expect(await screen.findByText('No debe contener su usuario')).toBeInTheDocument()
     expect(screen.getByText('Las contraseñas no coinciden')).toBeInTheDocument()
     expect(post).not.toHaveBeenCalled()
   })
+})
+
+it('el enlace «Cambiar contraseña» del menú de usuario abre directamente la ventana', async () => {
+  vi.spyOn(api, 'get').mockImplementation(async (url: string) => ({ data: responses[url] }))
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={['/perfil#contrasena']}>
+        <ProfilePage />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  expect(await screen.findByRole('dialog', { name: 'Cambiar contraseña' })).toBeInTheDocument()
 })

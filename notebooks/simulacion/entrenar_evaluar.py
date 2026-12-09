@@ -1,4 +1,4 @@
-"""Paso 3 — Entrenamiento y evaluación del ÚNICO modelo (simulación con datos sintéticos).
+"""Paso 3 — Entrenamiento y evaluación del ÚNICO modelo (simulación con el clima de NASA POWER de Titicachi).
 
 - Modelo: HistGradientBoostingRegressor (admite valores faltantes sin imputar con ceros).
 - Validación temporal: los hiperparámetros se eligen con TimeSeriesSplit dentro del periodo de
@@ -18,7 +18,7 @@ from sklearn.ensemble import HistGradientBoostingRegressor
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.model_selection import GridSearchCV, TimeSeriesSplit
 
-MODEL_VERSION = "sim-0.1.0"
+MODEL_VERSION = "sim-0.2.0"
 TEST_FRACTION = 0.30
 PARAM_GRID = {
     "max_depth": [3, 5],
@@ -57,7 +57,8 @@ def main(dataset_path: Path, output_dir: Path) -> dict:
     rolling = test["volumen_media_7d"].fillna(train[TARGET].mean())
 
     report = {
-        "advertencia": "SIMULACIÓN con datos sintéticos. Las métricas no representan el desempeño real.",
+        "advertencia": "SIMULACIÓN: clima real de Titicachi (NASA POWER) con niebla y volumen de la fórmula física; no hay volumen medido. Las métricas no representan el desempeño real.",
+        "fuente_datos": "NASA POWER horario (MERRA-2), Titicachi, 2015–2025",
         "version_modelo": MODEL_VERSION,
         "horizonte_supuesto": "Volumen total del día siguiente (D+1) con datos disponibles al cierre del día D",
         "entrenado_en": datetime.now(UTC).isoformat(timespec="seconds"),

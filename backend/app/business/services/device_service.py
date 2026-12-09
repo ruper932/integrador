@@ -1,5 +1,9 @@
 """Dispositivos ESP32, sus credenciales y sensores."""
 
+# Anotaciones diferidas: la clase define un método `list`, que en Python 3.12 (imagen Docker) taparía a
+# `list[...]` en las anotaciones de los métodos siguientes.
+from __future__ import annotations
+
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -148,8 +152,10 @@ class DeviceService:
         for key in ("sample_interval_s", "status"):  # no admiten vacío: un null explícito no cambia nada
             if key in data and data[key] is None:
                 del data[key]
+        moved_sensors: list[str] = []
         if data.get("fog_collector_id") not in (None, device.fog_collector_id):
             self._fog_collector(data["fog_collector_id"])
+            moved_sensors = self._move_sensors(device, data["fog_collector_id"])
         if "location_id" in data:
             self._move_to(device, data.pop("location_id"))
         with integrity_guard(self.session, duplicate_message="Ya existe un dispositivo con ese identificador."):
@@ -160,10 +166,35 @@ class DeviceService:
             "dispositivo.actualizar",
             entity_type="device",
             entity_id=device.id,
-            details={k: str(v) for k, v in data.items()},
+            details={k: str(v) for k, v in data.items()} | ({"sensores": moved_sensors} if moved_sensors else {}),
         )
         self.session.commit()
         return device
+
+    def _move_sensors(self, device: Device, fog_collector_id: int) -> list[str]:
+        """Los sensores van con su estación: al cambiarla de atrapanieblas, sus sensores pasan al nuevo (un sensor
+        debe estar en el mismo atrapanieblas que su dispositivo). Un sensor de nivel con el tanque del atrapanieblas
+        anterior pasa al tanque del nuevo si este tiene uno solo; si tiene varios o ninguno, se pide elegirlo."""
+        sensors = SensorRepository(self.session).list_by_device(device.id)
+        new_tanks = TankRepository(self.session).list(limit=50, fog_collector_id=fog_collector_id, is_active=True)
+        stuck = []
+        for sensor in sensors:
+            if sensor.tank is not None and sensor.tank.fog_collector_id not in (None, fog_collector_id):
+                if len(new_tanks) != 1:
+                    stuck.append(f"{sensor.code} (tanque {sensor.tank.code})")
+                    continue
+                sensor.tank_id = new_tanks[0].id
+        if stuck:
+            raise BusinessRuleError(
+                "El atrapanieblas elegido no tiene un único tanque para estos sensores de nivel: "
+                + ", ".join(stuck)
+                + ". Quite primero el atrapanieblas del dispositivo, asigne al sensor el atrapanieblas y el tanque "
+                "nuevos, y vuelva a asignar el dispositivo.",
+                code="tanque_de_otro_atrapanieblas",
+            )
+        for sensor in sensors:
+            sensor.fog_collector_id = fog_collector_id
+        return [s.code for s in sensors]
 
     def deactivate(self, ctx: RequestContext, device_id: int) -> Device:
         device = self.get(device_id)

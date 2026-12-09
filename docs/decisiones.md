@@ -379,3 +379,54 @@ Registro de decisiones tomadas durante la implementación. Cada una puede revisa
 - **Límites de fecha:** mantenimiento directo hasta 365 días atrás; predicciones retrospectivas hasta
   366 días (más atrás todo saldría de la climatología).
 
+
+## Informes de mantenimiento al director (2026-12-03)
+
+- El personal de mantenimiento envía un informe por periodo: elige las fechas, el sistema incluye los
+  mantenimientos que esa persona finalizó en ese lapso (hora de Bolivia) y agrega sus observaciones.
+  Sin mantenimientos finalizados en el periodo no se puede enviar.
+- El informe guarda los identificadores de los mantenimientos incluidos (`maintenance_reports.record_ids`):
+  un mantenimiento registrado después con fecha anterior no lo modifica.
+- Permiso nuevo `mantenimiento.supervisar` (director y administrador): reciben el aviso y ven todos los
+  informes. Envía quien tiene `mantenimiento.registrar`; cada técnico ve solo los suyos y un informe ajeno
+  responde 404.
+- El PDF reutiliza el reporte «Mantenimientos finalizados» (mismo detalle, resumen y gráficos) con el
+  periodo, el autor y las observaciones en el encabezado. Enviar y descargar quedan en auditoría.
+- La tabla queda en el respaldo «sistema», junto con `maintenance_records`.
+
+## Actualización de firmware por Wi-Fi, inmediata o programada (2026-12-03)
+
+- La pantalla de firmware tiene el botón «Actualizar por Wi-Fi»: versión, una o varias estaciones y cuándo
+  (ahora o programada). Reemplaza al selector por estación, que asignaba la versión al cambiarlo sin
+  confirmar. Cada fila tiene «Actualizar» y, si hay una pendiente, «Cancelar».
+- Fecha programada: de 5 minutos a 90 días desde el momento de programarla, con zona horaria. Más de
+  90 días suele ser un error de año y deja actualizaciones olvidadas. Se valida en el backend y en el
+  formulario con la misma regla. Una programación sin versión se rechaza.
+- El servidor sigue sin empujar nada: antes de la fecha no entrega la imagen. Para que «ahora» no espere
+  la revisión horaria, la respuesta del lote lleva `firmware_update` y el firmware 0.3.6 consulta en
+  ese mismo ciclo. Las estaciones con versiones anteriores ignoran el campo y se actualizan dentro de
+  la hora: el cambio es compatible.
+- Una estación sin conexión a la hora programada se actualiza cuando vuelve a comunicarse.
+- Indicador del estado de cada estación: en espera, actualizando, sin confirmar (se reintentará) o
+  actualizada, con la fecha en que terminó. «Actualizando» empieza cuando el ESP32 descarga la imagen
+  (`firmware_download_started_at`) y termina cuando un lote informa la versión asignada
+  (`firmware_updated_at`). Pasados 10 minutos sin esa confirmación se considera fallida y se reintenta, y
+  durante esos 10 minutos no se le repite el aviso, para que una imagen defectuosa no se descargue en cada
+  lote. El estado entra en la comparación del WebSocket, así que la pantalla cambia sola. Una
+  actualización ya descargada no se puede cancelar desde la tabla.
+
+## Informes de mantenimiento más descriptivos (2026-12-03)
+
+- Al enviar, el formulario parte de los filtros aplicados en la pantalla de mantenimiento (periodo,
+  dispositivo, tipo, estado final y origen). La vista previa muestra los mantenimientos que el técnico
+  finalizó con esos filtros; se marcan los que entran, y se avisa cuáles ya se incluyeron en otro informe
+  para no repetirlos. Un mantenimiento elegido fuera de los filtros se rechaza.
+- Contenido: asunto (obligatorio), resumen del trabajo (obligatorio), problemas encontrados,
+  recomendaciones y repuestos a comprar, y pendientes. El aviso al director lleva el asunto y si incluye
+  recomendaciones; el PDF y el detalle muestran las secciones y los filtros aplicados.
+- Periodo: por día, de hace 365 días a hoy y con «desde» ≤ «hasta», con la misma regla en el backend y el
+  formulario (`reportRules.ts`). El formulario indica el rango con mantenimientos del técnico.
+- El listado de informes filtra por responsable (solo dirección y administración), por periodo
+  (informes cuyo periodo se superpone con el rango) y por texto en el asunto o el contenido.
+- Los informes ya enviados conservan su contenido: la migración les da el asunto «Informe de
+  mantenimiento» y filtros vacíos.

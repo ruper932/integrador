@@ -20,6 +20,7 @@ from app.presentation.schemas.ml import (
     PredictionOut,
     PredictionRequest,
     ProvisionalPredictionOut,
+    WeeklyOutlookOut,
 )
 
 router = APIRouter(tags=["Machine learning"])
@@ -36,6 +37,15 @@ MAX_COMPARISON_DAYS = 366
 )
 def provisional_estimates(db: DbSession, _: CurrentAuth) -> ProvisionalPredictionOut:
     return ProvisionalPredictionOut(**ProvisionalPredictionService(db).estimate())
+
+
+@router.get(
+    "/ml/outlook",
+    response_model=WeeklyOutlookOut,
+    summary="Agua captada los últimos 7 días y prevista para los 7 siguientes (provisional, cualquier rol)",
+)
+def weekly_outlook(db: DbSession, _: CurrentAuth) -> WeeklyOutlookOut:
+    return WeeklyOutlookOut(**ProvisionalPredictionService(db).outlook())
 
 
 def to_prediction_out(view: PredictionView) -> PredictionOut:

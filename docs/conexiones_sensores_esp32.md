@@ -4,6 +4,20 @@
 > Placa: **ESP32 DevKit V1** (`esp32dev` en PlatformIO), lógica de **3,3 V**.
 > Los pines están definidos en `firmware/include/config.h`. Si se cambia una conexión, hay que cambiar
 > también ese archivo y volver a compilar.
+>
+> **Diagrama en PDF** (placas de 30 y 38 pines, materiales y verificación): se descarga desde el sistema,
+> en «Firmware de estaciones» o «Dispositivos y sensores» (botón «Diagrama de hardware (PDF)»). El archivo
+> es `frontend/public/documentos/diagrama_hardware_estacion.pdf` y se regenera con
+> `backend/.venv/bin/python docs/hardware/generar_diagrama_hardware.py`, que lee los pines de `config.h`:
+> después de cambiar una conexión, vuelva a ejecutarlo.
+
+## Placa de 30 o de 38 pines
+
+El firmware sirve para las dos sin cambios: todos los pines que usa existen en ambas, del mismo lado.
+Conecte guiándose por el número de GPIO impreso en la placa, no por la posición, porque el orden de los
+pines cambia entre modelos. Muchas placas de 38 pines no tienen el LED de estado en GPIO 2: se puede
+agregar uno externo con una resistencia de 220–330 Ω a GND. Si la placa no entra sola en modo de carga
+durante la primera instalación por USB, mantenga presionado **BOOT** al iniciarla.
 
 ---
 

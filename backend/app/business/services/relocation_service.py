@@ -15,6 +15,7 @@ from typing import Literal
 
 from sqlalchemy.orm import Session
 
+from app.business.rules.dates import ensure_date_range
 from app.business.services.audit_service import AuditService
 from app.business.services.context import RequestContext
 from app.business.services.device_service import DeviceService
@@ -97,6 +98,7 @@ class RelocationService:
         if not _has(user, SCOPE_PERMISSION[scope]):
             raise ForbiddenError("No tiene permiso para consultar estas solicitudes.")
         f = filters or RelocationFilters()
+        ensure_date_range(f.date_from, f.date_to)
         common = {
             "offset": offset,
             "limit": limit,

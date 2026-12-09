@@ -69,5 +69,6 @@ class Notification(Base):
     message: Mapped[str] = mapped_column(String(500))
     incident_report_id: Mapped[int | None] = mapped_column(ForeignKey("incident_reports.id"))
     relocation_id: Mapped[int | None] = mapped_column(ForeignKey("fog_collector_relocations.id"))
+    maintenance_report_id: Mapped[int | None] = mapped_column(ForeignKey("maintenance_reports.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -5,11 +5,12 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 
+import { FormActions, FormDialog } from '@/components/FormDialog'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { ErrorAlert, Field, Loading, NativeSelect, Notice, PageHeader } from '@/components/common'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useHasPermission } from '@/features/auth/useAuth'
@@ -81,7 +82,7 @@ function ItemForm({ onDone }: { onDone: () => void }) {
   })
   const { errors } = form.formState
   return (
-    <form onSubmit={form.handleSubmit((v) => create.mutate(v))} className="grid gap-3 sm:grid-cols-4 sm:items-start" noValidate>
+    <form onSubmit={form.handleSubmit((v) => create.mutate(v))} className="grid gap-3 sm:grid-cols-2 sm:items-start" noValidate>
       <Field label="Código" htmlFor="i-code" error={errors.code?.message}>
         <Input id="i-code" {...form.register('code')} />
       </Field>
@@ -113,19 +114,15 @@ function ItemForm({ onDone }: { onDone: () => void }) {
       <Field label="Ubicación en almacén" htmlFor="i-loc">
         <Input id="i-loc" {...form.register('storage_location')} />
       </Field>
-      <div className="flex items-end sm:pt-6">
-        <Button type="submit" disabled={create.isPending}>
-          Guardar repuesto
-        </Button>
-      </div>
-      <div className="sm:col-span-4">
+      <div className="col-span-full">
         <ErrorAlert error={create.error} />
       </div>
+      <FormActions submitLabel="Guardar repuesto" pending={create.isPending} onCancel={onDone} />
     </form>
   )
 }
 
-function ItemDetail({ item, canManage }: { item: InventoryItem; canManage: boolean }) {
+function ItemDetail({ item, canManage, onClose }: { item: InventoryItem; canManage: boolean; onClose: () => void }) {
   const qc = useQueryClient()
   const movements = useQuery({
     queryKey: ['inventory', 'movements', item.id],
@@ -156,19 +153,24 @@ function ItemDetail({ item, canManage }: { item: InventoryItem; canManage: boole
   const { errors } = form.formState
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          {item.name} <span className="text-muted-foreground font-mono text-sm">{item.code}</span>
-        </CardTitle>
-        <CardDescription>
+    <FormDialog
+      size="xl"
+      title={
+        <>
+          Movimientos de {item.name} <span className="text-muted-foreground font-mono text-sm font-normal">{item.code}</span>
+        </>
+      }
+      description={
+        <>
           Disponible: <strong className="tabular-nums">{formatNumber(item.current_stock, 3)}</strong> {item.unit} · Mínimo{' '}
           {formatNumber(item.min_stock, 3)} {item.unit}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="grid gap-4">
+        </>
+      }
+      onClose={onClose}
+    >
+      <div className="grid gap-4">
         {canManage && item.is_active && (
-          <form onSubmit={form.handleSubmit((v) => register.mutate(v))} className="grid gap-3 sm:grid-cols-5 sm:items-start" noValidate>
+          <form onSubmit={form.handleSubmit((v) => register.mutate(v))} className="grid gap-3 rounded-lg border p-3 sm:grid-cols-4 sm:items-start" noValidate>
             <Field label="Movimiento" htmlFor="m-type">
               <NativeSelect id="m-type" {...form.register('movement_type')}>
                 <option value="entrada">Entrada</option>
@@ -186,13 +188,13 @@ function ItemDetail({ item, canManage }: { item: InventoryItem; canManage: boole
                 <Input id="m-cost" inputMode="decimal" {...form.register('unit_cost')} />
               </Field>
             )}
-            <div className="sm:pt-6">
-              <Button type="submit" disabled={register.isPending}>
-                Registrar
-              </Button>
-            </div>
-            <div className="sm:col-span-5">
+            <div className="col-span-full">
               <ErrorAlert error={register.error} />
+            </div>
+            <div className="col-span-full flex justify-end">
+              <Button type="submit" disabled={register.isPending}>
+                {register.isPending ? 'Registrando…' : 'Registrar movimiento'}
+              </Button>
             </div>
           </form>
         )}
@@ -213,7 +215,7 @@ function ItemDetail({ item, canManage }: { item: InventoryItem; canManage: boole
             {movements.data?.items.map((m) => (
               <TableRow key={m.id}>
                 <TableCell>{formatDateTime(m.occurred_at)}</TableCell>
-                <TableCell>{m.movement_type.name}</TableCell>
+                <TableCell className="min-w-32 whitespace-normal">{m.movement_type.name}</TableCell>
                 <TableCell className="text-right tabular-nums">
                   {m.movement_type.direction > 0 ? '+' : '−'}
                   {formatNumber(m.quantity, 3)}
@@ -223,13 +225,13 @@ function ItemDetail({ item, canManage }: { item: InventoryItem; canManage: boole
                 </TableCell>
                 <TableCell className="text-right tabular-nums">{m.unit_cost ? formatNumber(m.unit_cost, 4) : '—'}</TableCell>
                 <TableCell>{m.username}</TableCell>
-                <TableCell>{m.reason}</TableCell>
+                <TableCell className="min-w-40 whitespace-normal">{m.reason}</TableCell>
               </TableRow>
             ))}
           </TableBody>
         </Table>
-      </CardContent>
-    </Card>
+      </div>
+    </FormDialog>
   )
 }
 
@@ -314,7 +316,7 @@ function ItemsTab() {
     <>
       {canManage && (
         <div className="mb-4 flex flex-wrap justify-end gap-2">
-          <Button onClick={() => setShowForm(!showForm)}>
+          <Button onClick={() => setShowForm(true)}>
             <Plus /> Repuesto
           </Button>
         </div>
@@ -337,11 +339,9 @@ function ItemsTab() {
       )}
 
       {showForm && (
-        <Card className="mb-4">
-          <CardContent>
-            <ItemForm onDone={() => setShowForm(false)} />
-          </CardContent>
-        </Card>
+        <FormDialog title="Nuevo repuesto" description="El stock inicial se registra como la primera entrada." onClose={() => setShowForm(false)}>
+          <ItemForm onDone={() => setShowForm(false)} />
+        </FormDialog>
       )}
 
       <FilterToolbar kinds={INVENTORY_REPORTS} keys={ITEM_FILTERS} values={filters} onChange={setFilters}>
@@ -411,7 +411,7 @@ function ItemsTab() {
                     </TableCell>
                     <TableCell>{item.condition.replaceAll('_', ' ')}</TableCell>
                     <TableCell className="text-right">
-                      <Button size="sm" variant="outline" onClick={() => setSelectedId(item.id === selectedId ? null : item.id)}>
+                      <Button size="sm" variant="outline" onClick={() => setSelectedId(item.id)}>
                         Movimientos
                       </Button>
                       {canManage && (
@@ -431,7 +431,7 @@ function ItemsTab() {
           </CardContent>
         </Card>
       )}
-      {selected && <ItemDetail item={selected} canManage={canManage} />}
+      {selected && <ItemDetail item={selected} canManage={canManage} onClose={() => setSelectedId(null)} />}
     </>
   )
 }

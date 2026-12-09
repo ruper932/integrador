@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
 
+from app.business.rules.dates import ensure_date_range
 from app.business.services.audit_service import AuditService
 from app.business.services.context import RequestContext
 from app.business.services.integrity import integrity_guard
@@ -287,6 +288,7 @@ class InventoryService:
         date_from: datetime | None = None,
         date_to: datetime | None = None,
     ) -> tuple[Sequence[InventoryMovement], int]:
+        ensure_date_range(date_from, date_to)
         if item_id is not None:
             self.get_item(item_id)
         return self.movements.search(

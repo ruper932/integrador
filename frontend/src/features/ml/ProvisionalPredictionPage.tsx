@@ -8,6 +8,7 @@ import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table'
 import { api } from '@/lib/api'
 import { formatCalendarDate, formatNumber, relativeTime } from '@/lib/format'
 import { PredictionHistory } from '@/features/ml/PredictionHistory'
+import { WeeklyWaterCard } from '@/features/ml/WeeklyWaterCard'
 import type { ProvisionalPrediction, ProvisionalStation } from '@/types/api'
 
 // Nombres legibles de las variables del modelo (backend/app/business/ml/features.py).
@@ -145,6 +146,7 @@ export function ProvisionalPredictionPage() {
             la estación del C.E.A.
           </Notice>
           {!data.modelo_disponible && <Notice tone="danger" title="Modelo no disponible">{data.motivo}</Notice>}
+          {data.modelo_disponible && <WeeklyWaterCard />}
 
           {data.modelo_disponible &&
             (data.estaciones.length === 0 ? (

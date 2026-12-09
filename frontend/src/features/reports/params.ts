@@ -1,3 +1,4 @@
+import { rangeParams } from '@/features/reports/dateBounds'
 import type { FilterValues } from '@/features/reports/ReportFilterField'
 import type { ReportDefinition } from '@/types/api'
 
@@ -8,12 +9,8 @@ export type Format = keyof typeof FORMATS
 export function buildParams(report: ReportDefinition, values: FilterValues, format: Format): Record<string, string> {
   const params: Record<string, string> = { report: report.kind, format }
   for (const { key } of report.filters) {
-    if (key === 'date_range') {
-      if (values.date_from) params.date_from = new Date(values.date_from).toISOString()
-      if (values.date_to) params.date_to = new Date(values.date_to).toISOString()
-    } else if (values[key]) {
-      params[key] = values[key]
-    }
+    if (key === 'date_range') Object.assign(params, rangeParams(values))
+    else if (values[key]) params[key] = values[key]
   }
   return params
 }
@@ -64,12 +61,8 @@ export function listParams(
 ): Record<string, string> {
   const params: Record<string, string> = {}
   for (const key of keys) {
-    if (key === 'date_range') {
-      if (values.date_from) params.date_from = new Date(values.date_from).toISOString()
-      if (values.date_to) params.date_to = new Date(values.date_to).toISOString()
-    } else if (values[key]) {
-      params[rename[key] ?? key] = values[key]
-    }
+    if (key === 'date_range') Object.assign(params, rangeParams(values))
+    else if (values[key]) params[rename[key] ?? key] = values[key]
   }
   return params
 }

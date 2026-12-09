@@ -2,9 +2,9 @@
 
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import AwareDatetime, BaseModel, Field, computed_field
+from pydantic import AwareDatetime, BaseModel, Field, StringConstraints, computed_field
 
 from app.presentation.schemas.common import ORMModel
 
@@ -226,3 +226,67 @@ class PeriodSummaryOut(BaseModel):
     pending_count_items: int
     total_value: Decimal | None = Field(description="Null si algún repuesto no tiene costo conocido")
     balances: list[BalanceOut]
+
+
+ReportText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=4000)]
+
+
+class MaintenanceReportScopeIn(BaseModel):
+    """Periodo (hora de Bolivia, ambos días incluidos) y filtros con que se eligen los mantenimientos."""
+
+    date_from: date = Field(description="Primer día del periodo; como máximo 365 días atrás")
+    date_to: date = Field(description="Último día del periodo; no puede ser futuro")
+    device_id: int | None = None
+    maintenance_type: MaintenanceType | None = None
+    final_status: FinalStatus | None = None
+    origin: Literal["incidencia", "directo"] | None = None
+
+
+class MaintenanceReportIn(MaintenanceReportScopeIn):
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=5, max_length=150)] = Field(
+        description="Asunto del informe"
+    )
+    observations: Annotated[str, StringConstraints(strip_whitespace=True, min_length=10, max_length=4000)] = Field(
+        description="Resumen del trabajo realizado"
+    )
+    findings: ReportText | None = Field(default=None, description="Problemas encontrados")
+    recommendations: ReportText | None = Field(default=None, description="Recomendaciones y repuestos a comprar")
+    pending_work: ReportText | None = Field(default=None, description="Pendientes para el periodo siguiente")
+    record_ids: list[int] | None = Field(
+        default=None,
+        max_length=2000,
+        description="Mantenimientos elegidos entre los del periodo y filtros; vacío: todos",
+    )
+
+
+class MaintenanceReportCandidateOut(BaseModel):
+    record: MaintenanceOut
+    reported_in: list[int] = Field(description="Informes anteriores que ya incluyeron este mantenimiento")
+
+
+class MaintenanceReportPreviewOut(BaseModel):
+    items: list[MaintenanceReportCandidateOut]
+    first_date: date | None = Field(description="Primer mantenimiento finalizado por el usuario")
+    last_date: date | None = Field(description="Último mantenimiento finalizado por el usuario")
+    min_date: date = Field(description="Fecha más antigua que acepta el periodo")
+    max_date: date = Field(description="Fecha más reciente que acepta el periodo (hoy)")
+
+
+class MaintenanceReportOut(BaseModel):
+    id: int
+    author_id: int
+    author_full_name: str
+    period_from: date
+    period_to: date
+    title: str
+    observations: str
+    findings: str | None
+    recommendations: str | None
+    pending_work: str | None
+    filters: dict[str, str]
+    records_count: int
+    created_at: datetime
+
+
+class MaintenanceReportDetailOut(MaintenanceReportOut):
+    records: list[MaintenanceOut]

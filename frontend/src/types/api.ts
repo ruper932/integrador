@@ -191,6 +191,14 @@ export interface Tank {
 
 export type ComponentStatus = 'activo' | 'inactivo' | 'mantenimiento'
 
+export type FirmwareUpdateState =
+  | 'sin_asignar'
+  | 'programada'
+  | 'en_espera'
+  | 'actualizando'
+  | 'reintentando'
+  | 'actualizada'
+
 export interface Device {
   id: number
   code: string
@@ -199,6 +207,13 @@ export interface Device {
   firmware_version: string | null
   /** Versión asignada para instalar por OTA. */
   target_firmware_version?: string | null
+  /** Desde cuándo puede instalarla (vacío: en la próxima consulta de la estación). */
+  firmware_scheduled_at?: string | null
+  /** Cuándo descargó la versión asignada y cuándo terminó de instalarla. */
+  firmware_download_started_at?: string | null
+  firmware_updated_at?: string | null
+  /** Estado de la actualización por Wi-Fi (lo calcula el servidor). */
+  firmware_update_state?: FirmwareUpdateState
   status: ComponentStatus
   fog_collector_id: number | null
   last_seen_at: string | null
@@ -509,6 +524,7 @@ export interface AppNotification {
   message: string
   incident_report_id: number | null
   relocation_id: number | null
+  maintenance_report_id: number | null
   created_at: string
   read_at: string | null
 }
@@ -699,4 +715,61 @@ export interface PredictionComparison {
     total_actual_liters: number | null
   }
   items: Prediction[]
+}
+
+/** Agua captada la última semana y prevista para la siguiente (GET /ml/outlook). */
+export interface OutlookDay {
+  fecha: string
+  litros: number | null
+  metodo?: 'modelo' | 'climatologia' | null
+}
+
+export interface WeeklyOutlook {
+  provisional: boolean
+  modelo_disponible: boolean
+  motivo: string | null
+  version_modelo: string | null
+  generado_en: string
+  estaciones: string[]
+  semana_pasada: { desde: string; hasta: string; total_litros: number | null; dias_con_datos: number; dias: OutlookDay[] }
+  proxima_semana: {
+    desde: string
+    hasta: string
+    total_litros: number | null
+    ajuste_climatologia: number | null
+    dias: OutlookDay[]
+  }
+  variacion: number | null
+}
+
+/** Informe que el personal de mantenimiento envía al director (también lo ve el administrador). */
+export interface MaintenanceReport {
+  id: number
+  author_id: number
+  author_full_name: string
+  period_from: string
+  period_to: string
+  title: string
+  /** Resumen del trabajo realizado. */
+  observations: string
+  findings: string | null
+  recommendations: string | null
+  pending_work: string | null
+  /** Filtros con que se eligieron los mantenimientos, ya legibles. */
+  filters: Record<string, string>
+  records_count: number
+  created_at: string
+}
+
+/** Mantenimientos que se pueden incluir con un periodo y filtros. */
+export interface MaintenanceReportPreview {
+  items: { record: MaintenanceRecord; reported_in: number[] }[]
+  first_date: string | null
+  last_date: string | null
+  min_date: string
+  max_date: string
+}
+
+export interface MaintenanceReportDetail extends MaintenanceReport {
+  records: MaintenanceRecord[]
 }

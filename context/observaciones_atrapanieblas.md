@@ -3,6 +3,11 @@
 > Revisión de `requerimientos_atrapanieblas.md` (secciones 1 a 11; la sección 12 de inconsistencias
 > se omitió a pedido) contra el sistema implementado, más una investigación breve sobre atrapanieblas.
 > **No se realizó ningún cambio en el sistema.** Fecha: 20/10/2026.
+>
+> **Actualización 2026-12-09 — revisión histórica; no describe el estado actual.** Desde entonces: el modelo
+> de ML está integrado (`titicachi-0.2.0`, 2026-11-26; ver [modelo_machine_learning.md](modelo_machine_learning.md))
+> y la estación real usa BMP280 + DHT (no SHT31). Las tablas de cumplimiento de abajo quedan como estaban. El
+> estado vigente está en [tareas.md](../tareas.md) y las reglas, en [AGENTS.md](../AGENTS.md).
 
 ## Resumen
 

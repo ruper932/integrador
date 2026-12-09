@@ -57,7 +57,8 @@ Los códigos deben coincidir con los sensores registrados para el dispositivo en
 - Al haber conexión se envían lotes de 50; solo se eliminan cuando el servidor responde 200.
   Un reenvío del mismo dato no genera duplicados (el servidor descarta `message_id` repetidos).
 - Sin hora sincronizada (NTP) no se registran lecturas; los pulsos de volumen se siguen acumulando.
-- LED (GPIO 2): fijo = comunicación correcta; parpadeo = más de 30 min sin confirmar envíos.
+- LED (GPIO 2): 4 s encendido y 2 s apagado = comunicación correcta (hasta la 0.3.7 quedaba fijo);
+  parpadeo rápido = más de 30 min sin confirmar envíos.
   La consola serie también informa la pérdida de comunicación y la cantidad de lecturas pendientes.
 
 Conexiones detalladas, esquema y recomendaciones de instalación: `docs/conexiones_sensores_esp32.md`.
@@ -74,10 +75,16 @@ personal de mantenimiento):
 1. Aumentar `FIRMWARE_VERSION` en `include/config.h` y compilar con `pio run`.
 2. Cargar `.pio/build/esp32dev/firmware.bin` en el sistema. La versión se lee del propio archivo
    (marca `ATINA-FW:<versión>;`), así coincide siempre con la que informa el ESP32.
-3. Asignar la versión a una estación de prueba; si sigue enviando datos, extenderla al resto.
+3. Con **Actualizar por Wi-Fi**, elegir la versión y las estaciones (primero una de prueba; si sigue
+   enviando datos, extenderla al resto) e indicar cuándo: **ahora** o **programada** para una fecha y
+   hora (de 5 minutos a 90 días desde el momento de programarla). La actualización pendiente se puede
+   cancelar desde la tabla de estaciones.
 
 Cada estación consulta `GET /api/v1/iot/firmware` con su propia credencial después de un muestreo,
-al arrancar y luego como máximo una vez por hora. Si el sistema le asignó una versión distinta de la
+al arrancar y luego como máximo una vez por hora. Desde la versión 0.3.6, además, la respuesta de cada
+lote trae `firmware_update: true` cuando hay una versión lista (asignada «ahora» o cuya fecha programada
+ya llegó), y la estación la consulta en ese mismo ciclo, sin esperar la hora. Antes de la fecha
+programada el servidor no entrega la imagen. Si el sistema le asignó una versión distinta de la
 que ejecuta, la descarga, verifica el MD5, la instala y se reinicia. Las lecturas pendientes están
 en LittleFS y no se pierden; solo se pierden los pulsos de volumen de los segundos de la descarga.
 Para volver atrás, se asigna la versión anterior.

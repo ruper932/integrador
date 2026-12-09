@@ -18,23 +18,17 @@ atrapanieblas andinos (1,5–2,1 L/m²/día en la sierra de Perú; 0,9–8,2 en 
 estimación física, no una medición: el modelo debe reentrenarse con el volumen real de la estación.
 """
 
-import pandas as pd
+import sys
+from pathlib import Path
 
-EFFICIENCY = 0.20
-LWC_MAX_G_M3 = 0.2
-FOG_HUMIDITY = 95.0
-WIND_MIN, WIND_MAX = 0.5, 10.0
-MESH_AREA_M2 = 40.0
-
-
-def estimated_liters_per_hour(humidity: pd.Series, cloud: pd.Series, wind: pd.Series, area_m2: float) -> pd.Series:
-    fog = ((humidity - FOG_HUMIDITY) / (100 - FOG_HUMIDITY)).clip(0, 1) * (cloud / 100).clip(0, 1)
-    lwc = LWC_MAX_G_M3 * fog
-    # g/m³ × m/s × m² × 3600 s = g/h = mL/h → / 1000 = L/h
-    return EFFICIENCY * lwc * wind.clip(WIND_MIN, WIND_MAX) * area_m2 * 3.6
-
-
-# Comprobaciones mínimas de la fórmula.
-_one = pd.Series([100.0])
-assert estimated_liters_per_hour(pd.Series([94.0]), _one, pd.Series([5.0]), 40)[0] == 0  # sin niebla
-assert abs(estimated_liters_per_hour(_one, _one, pd.Series([5.0]), 1)[0] - 0.72) < 1e-9  # 0,2·0,2·5·3,6
+# La fórmula vive en el backend: la comparten este entrenamiento, la simulación y los datos de demostración.
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backend"))
+from app.business.ml.physical_volume import (  # noqa: E402, F401 - se reexportan
+    EFFICIENCY,
+    FOG_HUMIDITY,
+    LWC_MAX_G_M3,
+    MESH_AREA_M2,
+    WIND_MAX,
+    WIND_MIN,
+    estimated_liters_per_hour,
+)

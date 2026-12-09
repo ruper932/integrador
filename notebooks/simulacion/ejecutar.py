@@ -1,4 +1,4 @@
-"""Ejecuta la simulación completa: datos sintéticos → preparación → entrenamiento/evaluación → inferencia."""
+"""Ejecuta la simulación completa: clima de NASA → preparación → entrenamiento/evaluación → inferencia."""
 
 import json
 from pathlib import Path

@@ -98,7 +98,7 @@ def ensure_admin(username: str, full_name: str) -> int:
         return 0
 
 
-def seed_demo() -> int:
+def seed_demo(*, replace_readings: bool = False) -> int:
     from app.core.config import get_settings
     from app.demo_data import DEMO_PASSWORD, USERS, DemoSeeder, SeedError
 
@@ -107,12 +107,25 @@ def seed_demo() -> int:
         return 1
     with SessionLocal() as session:
         try:
+            if replace_readings:
+                replaced = DemoSeeder(session).replace_readings()
+                print(
+                    "Lecturas de demostración reemplazadas con el clima de NASA POWER de Titicachi: "
+                    f"{replaced['lecturas_borradas']} borradas, {replaced['lecturas']} nuevas "
+                    f"({replaced['dias']} días)."
+                )
+                return 0
             result = DemoSeeder(session).run()
         except SeedError as exc:
             print(exc, file=sys.stderr)
             return 1
     if result["actualizada"]:
         print(f"La base ya tenía datos de demostración: se agregaron {result['lecturas']} lecturas hasta ahora.")
+        if result["actividad_reciente"]:
+            print(
+                f"También se agregaron {result['actividad_reciente']} registros de actividad reciente "
+                "(compra de repuestos, mantenimientos y reportes de incidencia)."
+            )
         return 0
     print(f"Datos de demostración cargados: {result['usuarios']} usuarios, {result['lecturas']} lecturas simuladas.")
     print(f"Contraseña de todas las cuentas de demostración: {DEMO_PASSWORD}")
@@ -121,8 +134,11 @@ def seed_demo() -> int:
     return 0
 
 
-def record_predictions(days: int) -> int:
-    """Predicciones de los días anteriores (solo con los datos que había al cierre de cada día base) y de hoy."""
+def record_predictions(days: int, *, recalculate: bool = False) -> int:
+    """Predicciones de los días anteriores (solo con los datos que había al cierre de cada día base) y de hoy.
+
+    Con `recalculate`, las ya guardadas se vuelven a calcular (p. ej., después de completar lecturas faltantes).
+    """
     from datetime import timedelta
 
     from app.business.ml.prediction_service import PredictionHistoryService
@@ -132,9 +148,11 @@ def record_predictions(days: int) -> int:
         service = PredictionHistoryService(session)
         today = utcnow().astimezone(service.tz).date()
         for back in range(days, 0, -1):
-            saved = service.record(None, origin="retrospectiva", target_date=today - timedelta(days=back))
+            saved = service.record(
+                None, origin="retrospectiva", target_date=today - timedelta(days=back), recalculate=recalculate
+            )
             print(f"{today - timedelta(days=back)}: {len(saved)} predicciones")
-        saved = service.record(None, origin="automatica")
+        saved = service.record(None, origin="automatica", recalculate=recalculate)
         for p in saved:
             value = f"{p.result_liters:.2f} L" if p.result_liters is not None else "datos insuficientes"
             print(f"hoy {today} · {p.device.code}: {value}")
@@ -161,20 +179,28 @@ def main() -> int:
     ensure = sub.add_parser("ensure-admin", help="Crear un administrador con contraseña temporal si no existe ninguno")
     ensure.add_argument("--username", default="admin")
     ensure.add_argument("--full-name", default="Administrador del sistema")
-    sub.add_parser("seed-demo", help="Cargar datos de demostración (no disponible en producción)")
+    demo = sub.add_parser("seed-demo", help="Cargar datos de demostración (no disponible en producción)")
+    demo.add_argument(
+        "--reemplazar-lecturas",
+        action="store_true",
+        help="Volver a generar las lecturas de las estaciones de demostración con el clima de NASA POWER",
+    )
     sub.add_parser("check-incidents", help="Revisar ahora estaciones sin comunicación y sensores con lecturas anómalas")
     preds = sub.add_parser(
         "record-predictions",
         help="Registrar la predicción de hoy y, con --dias N, las de los N días anteriores (retrospectivas)",
     )
     preds.add_argument("--dias", type=int, default=0)
+    preds.add_argument(
+        "--recalcular", action="store_true", help="Volver a calcular las predicciones ya guardadas de esos días"
+    )
     args = parser.parse_args()
     if args.command == "check-incidents":
         return check_incidents()
     if args.command == "record-predictions":
-        return record_predictions(args.dias)
+        return record_predictions(args.dias, recalculate=args.recalcular)
     if args.command == "seed-demo":
-        return seed_demo()
+        return seed_demo(replace_readings=args.reemplazar_lecturas)
     if args.command == "create-admin":
         return create_admin(args.username, args.full_name)
     if args.command == "ensure-admin":

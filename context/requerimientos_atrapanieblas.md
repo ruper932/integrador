@@ -4,6 +4,11 @@
 > **Institución:** Universidad Privada Franz Tamayo — Ingeniería de Sistemas
 > **Estudiante:** Limber Ignacio Romero Urrelo · **Docente:** Sharon Lizbeth Castellón Tito · La Paz, Bolivia, 2026
 > **Caso:** Centro de Educación Alternativa (C.E.A.) Ildefonso de las Muecas, Titicachi, municipio de Chuma, La Paz
+>
+> **Para agentes:** es un resumen del documento académico **original** y se conserva como antecedente. Donde
+> contradiga a [AGENTS.md](../AGENTS.md) manda AGENTS.md: MCP, control o alertas de riego, actuadores,
+> simulación de escenarios, 2FA, BME680 y caudalímetro quedaron **fuera del alcance** o se reemplazaron. El
+> estado del trabajo está en [tareas.md](../tareas.md).
 
 ---
 

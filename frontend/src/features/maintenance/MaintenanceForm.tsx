@@ -4,6 +4,7 @@ import { Plus, Trash2 } from 'lucide-react'
 import { useFieldArray, useForm } from 'react-hook-form'
 import { z } from 'zod'
 
+import { FormActions } from '@/components/FormDialog'
 import { ErrorAlert, Field, Loading, NativeSelect } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -42,7 +43,7 @@ type FormValues = z.infer<typeof schema>
  * Detalle del trabajo de mantenimiento. Sin `incident` registra un mantenimiento ya realizado;
  * con `incident` finaliza la atención de ese reporte (la fecha es la del momento de finalizar).
  */
-export function MaintenanceForm(props: { onDone: () => void; incident?: Incident }) {
+export function MaintenanceForm(props: { onDone: () => void; onCancel?: () => void; incident?: Incident }) {
   const devices = useDevices()
   const sensors = useSensors()
   const items = useQuery({
@@ -68,12 +69,14 @@ export function finalStatusEffect(status: FormValues['final_status'], target: 's
 
 function WorkForm({
   onDone,
+  onCancel,
   incident,
   devices,
   sensors,
   items,
 }: {
   onDone: () => void
+  onCancel?: () => void
   incident?: Incident
   devices: Device[]
   sensors: Sensor[]
@@ -236,11 +239,20 @@ function WorkForm({
         })}
       </div>
       <ErrorAlert error={save.error} />
-      <div>
-        <Button type="submit" disabled={save.isPending}>
-          {incident ? 'Finalizar mantenimiento' : 'Registrar mantenimiento'}
-        </Button>
-      </div>
+      {onCancel ? (
+        // En su propia ventana: pie común con «Cancelar».
+        <FormActions
+          submitLabel={incident ? 'Finalizar mantenimiento' : 'Registrar mantenimiento'}
+          pending={save.isPending}
+          onCancel={onCancel}
+        />
+      ) : (
+        <div>
+          <Button type="submit" disabled={save.isPending}>
+            {incident ? 'Finalizar mantenimiento' : 'Registrar mantenimiento'}
+          </Button>
+        </div>
+      )}
     </form>
   )
 }

@@ -14,6 +14,7 @@ from app.data.models.inventory import (
     InventoryPeriodBalance,
     MaintenanceItem,
     MaintenanceRecord,
+    MaintenanceReport,
 )
 from app.data.models.iot import (
     Device,
@@ -62,6 +63,7 @@ __all__ = [
     "Location",
     "MaintenanceItem",
     "MaintenanceRecord",
+    "MaintenanceReport",
     "MeasurementBatch",
     "Notification",
     "Permission",

@@ -18,17 +18,56 @@ import {
 
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { paletteAt, STATE } from '@/features/analysis/chartColors'
 import { histogram, linearFit, movingAverage } from '@/features/analysis/stats'
 import { formatNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
-// Colores del tema (validados con el verificador de paletas en claro y oscuro). Una serie por
-// gráfico y un único eje Y; sin animaciones (equipos modestos).
+// Colores del tema (validados con el verificador de paletas en claro y oscuro). Un único eje Y;
+// sin animaciones (equipos modestos).
 const SERIES = 'var(--chart-1)'
 const POSITIVE = 'var(--chart-pos)'
 const NEGATIVE = 'var(--chart-neg)'
 const GRID = 'var(--grid)'
 const AXIS = 'var(--muted-foreground)'
+const AVERAGE = 'var(--chart-4)'
+const MEAN = 'var(--chart-3)'
+
+export interface LegendItem {
+  color: string
+  label: string
+  /** Línea discontinua en lugar de un cuadrado (para líneas de referencia). */
+  line?: boolean
+  /** Color atenuado (mismo tono, menos intenso). */
+  faded?: boolean
+}
+
+/** Explicación breve de cómo leer un gráfico, con su leyenda de colores. */
+export function ChartNote({ children, legend }: { children: ReactNode; legend?: LegendItem[] }) {
+  return (
+    <div className="text-muted-foreground mt-3 grid gap-2 text-xs leading-relaxed">
+      {legend && legend.length > 0 && (
+        <ul className="flex flex-wrap gap-x-4 gap-y-1" aria-label="Leyenda">
+          {legend.map((item) => (
+            <li key={item.label} className="text-foreground flex items-center gap-1.5">
+              {item.line ? (
+                <span aria-hidden className="inline-block w-4 border-t-2 border-dashed" style={{ borderColor: item.color }} />
+              ) : (
+                <span
+                  aria-hidden
+                  className="inline-block size-2.5 rounded-sm"
+                  style={{ background: item.color, opacity: item.faded ? 0.45 : 1 }}
+                />
+              )}
+              {item.label}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p>{children}</p>
+    </div>
+  )
+}
 const tick = { fill: AXIS, fontSize: 12 }
 const tooltipStyle = {
   labelStyle: { color: 'var(--foreground)', fontWeight: 584 },
@@ -135,7 +174,14 @@ export function DailyCaptureChart({
               name === 'avg' ? 'Media móvil 7 días' : mode === 'cumulative' ? 'Acumulado' : 'Captado',
             ]}
           />
-          {mode === 'bars' && <Bar dataKey="value" fill={SERIES} radius={[4, 4, 0, 0]} maxBarSize={28} isAnimationActive={false} />}
+          {mode === 'bars' && (
+            <Bar dataKey="value" fill={SERIES} radius={[4, 4, 0, 0]} maxBarSize={28} isAnimationActive={false}>
+              {/* Días sobre el promedio en color intenso; por debajo, atenuados. */}
+              {data.map((d, i) => (
+                <Cell key={i} fill={SERIES} fillOpacity={mean === null || (d.value ?? 0) >= mean ? 1 : 0.45} />
+              ))}
+            </Bar>
+          )}
           {mode !== 'bars' && (
             <Area
               dataKey="value"
@@ -149,14 +195,15 @@ export function DailyCaptureChart({
             />
           )}
           {showAverage && mode !== 'cumulative' && (
-            <Line dataKey="avg" stroke="var(--foreground)" strokeWidth={2} strokeDasharray="5 4" dot={false} isAnimationActive={false} />
+            <Line dataKey="avg" stroke={AVERAGE} strokeWidth={2} strokeDasharray="5 4" dot={false} isAnimationActive={false} />
           )}
           {mean !== null && mode !== 'cumulative' && (
             <ReferenceLine
               y={mean}
-              stroke={AXIS}
+              stroke={MEAN}
+              strokeWidth={1.5}
               strokeDasharray="2 4"
-              label={{ value: `media ${formatNumber(mean, 1)} L`, position: 'insideTopRight', fill: AXIS, fontSize: 12 }}
+              label={{ value: `promedio ${formatNumber(mean, 1)} L`, position: 'insideTopRight', fill: AXIS, fontSize: 12 }}
             />
           )}
         </ComposedChart>
@@ -183,7 +230,12 @@ export function Histogram({ values, color = SERIES }: { values: number[]; color?
             labelFormatter={(label) => `${label} L por día`}
             formatter={(value) => [`${value} días`, 'Frecuencia']}
           />
-          <Bar dataKey="count" fill={color} radius={[4, 4, 0, 0]} isAnimationActive={false} />
+          <Bar dataKey="count" fill={color} radius={[4, 4, 0, 0]} isAnimationActive={false}>
+            {/* Escala de un solo tono: más intenso cuantos más litros representa el rango. */}
+            {data.map((d, i) => (
+              <Cell key={d.x} fill={color} fillOpacity={data.length > 1 ? 0.3 + (0.7 * i) / (data.length - 1) : 1} />
+            ))}
+          </Bar>
         </BarChart>
       </ResponsiveContainer>
     </div>
@@ -291,12 +343,13 @@ export function ScatterPlot({
                 { x: x0, y: fit.a + fit.b * x0 },
                 { x: x1, y: fit.a + fit.b * x1 },
               ]}
-              stroke="var(--foreground)"
+              stroke={MEAN}
+              strokeWidth={2}
               strokeDasharray="5 4"
               ifOverflow="hidden"
             />
           )}
-          <Scatter data={points} fill={SERIES} stroke="var(--card)" strokeWidth={2} isAnimationActive={false} />
+          <Scatter data={points} fill={STATE.info} stroke="var(--card)" strokeWidth={2} isAnimationActive={false} />
         </ScatterChart>
       </ResponsiveContainer>
     </div>
@@ -308,15 +361,20 @@ export function ScatterPlot({
 export function CategoryBars({
   rows,
   unit = '',
-  color = SERIES,
+  color,
 }: {
-  rows: { label: string; value: number }[]
+  /** `color` de cada fila (p. ej. un estado); sin él, la paleta según el orden recibido. */
+  rows: { label: string; value: number; color?: string }[]
   unit?: string
+  /** Un mismo color para todas las barras. */
   color?: string
 }) {
   const total = rows.reduce((s, r) => s + r.value, 0)
   if (total === 0) return <p className="text-muted-foreground text-sm">Sin registros en el periodo.</p>
-  const data = [...rows].sort((a, b) => b.value - a.value)
+  // El color se asigna antes de ordenar, para que siga a la categoría y no a su posición.
+  const data = rows
+    .map((r, i) => ({ ...r, fill: r.color ?? color ?? paletteAt(i) }))
+    .sort((a, b) => b.value - a.value)
   return (
     <div className="w-full" style={{ height: 30 * data.length + 16 }} role="img" aria-label="Distribución por categoría">
       <ResponsiveContainer>
@@ -330,7 +388,6 @@ export function CategoryBars({
           />
           <Bar
             dataKey="value"
-            fill={color}
             radius={4}
             isAnimationActive={false}
             label={{
@@ -339,7 +396,11 @@ export function CategoryBars({
               fontSize: 12,
               formatter: (v: unknown) => `${formatNumber(Number(v), unit ? 1 : 0)}${unit}`,
             }}
-          />
+          >
+            {data.map((d) => (
+              <Cell key={d.label} fill={d.fill} />
+            ))}
+          </Bar>
         </BarChart>
       </ResponsiveContainer>
     </div>

@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 
 import { Field, NativeSelect } from '@/components/common'
 import { Button } from '@/components/ui/button'
@@ -8,7 +9,16 @@ import { usePositions, useRoles } from '@/features/admin/catalogs'
 import { useDevices, useFogCollectors, useSensorTypes } from '@/features/devices/api'
 import { PRIORITY_LABELS, STATUS_LABELS } from '@/features/incidents/labels'
 import { FINAL_LABELS, TYPE_LABELS } from '@/features/maintenance/labels'
+import {
+  ceilMinute,
+  clampRange,
+  floorMinute,
+  rangeErrors,
+  toInput,
+  useDateBoundsContext,
+} from '@/features/reports/dateBounds'
 import { api } from '@/lib/api'
+import { formatDateTime } from '@/lib/format'
 import type { InventoryCategory, InventoryItem, InventoryPeriod, Page, ReportFilterDef, ReportFilterOptions } from '@/types/api'
 
 export type FilterValues = Record<string, string>
@@ -28,12 +38,7 @@ interface FieldProps {
   options?: ReportFilterOptions
 }
 
-function toInput(date: Date): string {
-  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
-  return local.toISOString().slice(0, 16)
-}
-
-/** Atajos frecuentes; las fechas se pueden ajustar después. */
+/** Atajos frecuentes; se ajustan al rango con registros y las fechas se pueden cambiar después. */
 const PRESETS: { label: string; range: () => [Date, Date] }[] = [
   { label: 'Últimos 7 días', range: () => [new Date(Date.now() - 7 * 86_400_000), new Date()] },
   { label: 'Últimos 30 días', range: () => [new Date(Date.now() - 30 * 86_400_000), new Date()] },
@@ -55,34 +60,68 @@ const PRESETS: { label: string; range: () => [Date, Date] }[] = [
 ]
 
 function DateRange({ values, set }: FieldProps) {
-  const invalid = values.date_from && values.date_to && values.date_from >= values.date_to
+  const bounds = useDateBoundsContext()
+  const [now] = useState(() => new Date())
+  const errors = rangeErrors(values, bounds, now)
+  const empty = Boolean(bounds && !bounds.first)
+  // Límites de los campos: del primer al último registro (sin registros conocidos, hasta ahora).
+  const min = bounds?.first ? toInput(floorMinute(bounds.first)) : undefined
+  const max = toInput(ceilMinute(bounds?.last ?? now))
+  const available =
+    bounds?.first && bounds.last
+      ? `Hay registros del ${formatDateTime(bounds.first.toISOString())} al ${formatDateTime(bounds.last.toISOString())}.`
+      : empty
+        ? 'Todavía no hay registros para filtrar por fecha.'
+        : null
   return (
     <div className="grid gap-2 sm:col-span-2">
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Desde" htmlFor="rf-from" hint="Vacío: sin límite">
-          <Input id="rf-from" type="datetime-local" value={values.date_from ?? ''} onChange={(e) => set('date_from', e.target.value)} />
+        <Field label="Desde" htmlFor="rf-from" error={errors.from} hint="Vacío: desde el inicio">
+          <Input
+            id="rf-from"
+            type="datetime-local"
+            min={min}
+            max={max}
+            disabled={empty}
+            value={values.date_from ?? ''}
+            onChange={(e) => set('date_from', e.target.value)}
+          />
         </Field>
-        <Field label="Hasta" htmlFor="rf-to" error={invalid ? 'Debe ser posterior a «Desde»' : undefined} hint="Vacío: ahora">
-          <Input id="rf-to" type="datetime-local" value={values.date_to ?? ''} onChange={(e) => set('date_to', e.target.value)} />
+        <Field label="Hasta" htmlFor="rf-to" error={errors.to} hint="Vacío: hasta ahora">
+          <Input
+            id="rf-to"
+            type="datetime-local"
+            min={min}
+            max={max}
+            disabled={empty}
+            value={values.date_to ?? ''}
+            onChange={(e) => set('date_to', e.target.value)}
+          />
         </Field>
       </div>
+      {available && <p className="text-muted-foreground text-xs">{available}</p>}
       <div className="flex flex-wrap gap-1.5" aria-label="Periodos frecuentes">
-        {PRESETS.map((p) => (
-          <Button
-            key={p.label}
-            type="button"
-            size="sm"
-            variant="outline"
-            className="h-7 text-xs"
-            onClick={() => {
-              const [from, to] = p.range()
-              set('date_from', toInput(from))
-              set('date_to', toInput(to))
-            }}
-          >
-            {p.label}
-          </Button>
-        ))}
+        {PRESETS.map((p) => {
+          const range = clampRange(...p.range(), bounds)
+          return (
+            <Button
+              key={p.label}
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-7 text-xs"
+              disabled={!range}
+              title={range ? undefined : 'Sin registros en ese periodo'}
+              onClick={() => {
+                if (!range) return
+                set('date_from', toInput(range[0]))
+                set('date_to', toInput(range[1]))
+              }}
+            >
+              {p.label}
+            </Button>
+          )
+        })}
       </div>
     </div>
   )
@@ -233,7 +272,16 @@ export function ReportFilterField(props: FieldProps) {
     case 'connection':
       return <Select {...props} choices={entries(CONNECTION)} />
     case 'category_id':
-      return <CategorySelect {...props} />
+      // Un repuesto elegido de otra categoría deja de aplicarse al cambiarla.
+      return (
+        <CategorySelect
+          {...props}
+          set={(key, value) => {
+            props.set(key, value)
+            if (props.values.item_id) props.set('item_id', '')
+          }}
+        />
+      )
     case 'item_id':
       return <ItemSelect {...props} />
     case 'condition':

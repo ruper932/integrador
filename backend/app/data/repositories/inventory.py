@@ -18,6 +18,7 @@ from app.data.models.inventory import (
     InventoryPeriodBalance,
     MaintenanceItem,
     MaintenanceRecord,
+    MaintenanceReport,
 )
 from app.data.repositories.base import Repository
 
@@ -287,6 +288,59 @@ class MaintenanceRecordRepository(Repository[MaintenanceRecord]):
             filters.append(MaintenanceRecord.performed_at <= date_to)
         return self.paginate(stmt.where(*filters), offset=offset, limit=limit)
 
+    def finished_bounds(self, user_id: int) -> tuple[datetime | None, datetime | None]:
+        """Fecha del primer y último mantenimiento finalizado por el usuario."""
+        return self.bounds(
+            MaintenanceRecord.performed_at,
+            MaintenanceRecord.user_id == user_id,
+            MaintenanceRecord.status == "finalizado",
+        )
+
+    def by_ids(self, ids: Sequence[int]) -> Sequence[MaintenanceRecord]:
+        stmt = select(MaintenanceRecord).where(MaintenanceRecord.id.in_(ids)).order_by(MaintenanceRecord.performed_at)
+        return self.session.scalars(stmt).unique().all()
+
 
 class MaintenanceItemRepository(Repository[MaintenanceItem]):
     model = MaintenanceItem
+
+
+class MaintenanceReportRepository(Repository[MaintenanceReport]):
+    model = MaintenanceReport
+
+    def search(  # noqa: PLR0913 - filtros del listado
+        self,
+        *,
+        offset: int,
+        limit: int,
+        author_id: int | None = None,
+        period_from: date | None = None,
+        period_to: date | None = None,
+        q: str | None = None,
+    ) -> tuple[Sequence[MaintenanceReport], int]:
+        model = MaintenanceReport
+        stmt = select(model).order_by(model.created_at.desc(), model.id.desc())
+        if author_id is not None:
+            stmt = stmt.where(model.author_id == author_id)
+        # Informes cuyo periodo se superpone con el rango pedido.
+        if period_from is not None:
+            stmt = stmt.where(model.period_to >= period_from)
+        if period_to is not None:
+            stmt = stmt.where(model.period_from <= period_to)
+        if q:
+            pattern = f"%{q.lower()}%"
+            stmt = stmt.where(
+                func.lower(model.title).like(pattern)
+                | func.lower(model.observations).like(pattern)
+                | func.lower(func.coalesce(model.findings, "")).like(pattern)
+                | func.lower(func.coalesce(model.recommendations, "")).like(pattern)
+                | func.lower(func.coalesce(model.pending_work, "")).like(pattern)
+            )
+        return self.paginate(stmt, offset=offset, limit=limit)
+
+    def record_ids_by_author(self, author_id: int) -> list[tuple[int, list[int]]]:
+        """(informe, mantenimientos incluidos) de cada informe del autor: para avisar lo ya informado."""
+        stmt = select(MaintenanceReport.id, MaintenanceReport.record_ids).where(
+            MaintenanceReport.author_id == author_id
+        )
+        return [(rid, list(ids)) for rid, ids in self.session.execute(stmt).all()]

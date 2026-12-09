@@ -19,6 +19,7 @@ from app.business.rules.connection import (
     RECONNECT_INTERVAL_SECONDS,
     connection_state,
 )
+from app.business.rules.dates import ensure_date_range
 from app.business.services.analysis_service import AnalysisService
 from app.business.services.audit_service import AuditService
 from app.business.services.context import RequestContext
@@ -40,7 +41,7 @@ from app.core.clock import utcnow
 from app.core.config import get_settings
 from app.core.errors import BusinessRuleError, ForbiddenError
 from app.core.permissions import Permission
-from app.data.models.inventory import MAINTENANCE_FINISHED
+from app.data.models.inventory import MAINTENANCE_FINISHED, MaintenanceRecord, MaintenanceReport
 from app.data.models.security import User
 from app.data.repositories.incidents import IncidentReportRepository
 from app.data.repositories.inventory import (
@@ -64,6 +65,17 @@ BUCKET_LABELS = {"hour": "hora", "day": "día", "week": "semana", "month": "mes"
 ORIGIN_LABELS = {"incidencia": "Atención de reportes de incidencia", "directo": "Registro directo"}
 # Filtros que el propio reporte ya describe en su encabezado.
 SELF_DESCRIBED = {"date_range", "period_id"}
+MAINTENANCE_COLUMNS = [
+    "Fecha",
+    "Dispositivo",
+    "Sensor",
+    "Tipo",
+    "Descripción",
+    "Repuestos",
+    "Responsable",
+    "Estado final",
+    "Reporte de incidencia",
+]
 
 
 @dataclass(frozen=True)
@@ -209,8 +221,7 @@ class ReportService:
     def _with_default_range(self, f: ReportFilters) -> ReportFilters:
         date_to = f.date_to or utcnow()
         date_from = f.date_from or date_to - timedelta(days=30)
-        if date_from >= date_to:
-            raise BusinessRuleError("La fecha inicial debe ser anterior a la final.", code="rango_invalido")
+        ensure_date_range(date_from, date_to)
         return replace(f, date_from=date_from, date_to=date_to)
 
     @staticmethod
@@ -622,32 +633,56 @@ class ReportService:
         return Report(
             title="Mantenimientos finalizados",
             filename="mantenimientos",
-            columns=[
-                "Fecha",
-                "Dispositivo",
-                "Sensor",
-                "Tipo",
-                "Descripción",
-                "Repuestos",
-                "Responsable",
-                "Estado final",
-                "Reporte de incidencia",
-            ],
-            rows=[
-                [
-                    self._local(r.performed_at),
-                    r.device.code if r.device else None,
-                    r.sensor.code if r.sensor else None,
-                    r.maintenance_type,
-                    r.description,
-                    ", ".join(f"{i.item.code} × {i.quantity.normalize()}" for i in r.items) or None,
-                    r.user.full_name,
-                    r.final_status,
-                    f"#{r.incident_report_id}" if r.incident_report_id else None,
-                ]
-                for r in records
-            ],
+            columns=MAINTENANCE_COLUMNS,
+            rows=self._maintenance_rows(records),
         )
+
+    def _maintenance_rows(self, records: Sequence[MaintenanceRecord]) -> list[list[object]]:
+        return [
+            [
+                self._local(r.performed_at),
+                r.device.code if r.device else None,
+                r.sensor.code if r.sensor else None,
+                r.maintenance_type,
+                r.description,
+                ", ".join(f"{i.item.code} × {i.quantity.normalize()}" for i in r.items) or None,
+                r.user.full_name,
+                r.final_status,
+                f"#{r.incident_report_id}" if r.incident_report_id else None,
+            ]
+            for r in records
+        ]
+
+    def maintenance_report(
+        self, ctx: RequestContext, report: MaintenanceReport, records: Sequence[MaintenanceRecord]
+    ) -> Report:
+        """Informe que el personal de mantenimiento envió al director, con los mantenimientos que incluyó."""
+        out = add_charts(
+            "mantenimientos",
+            Report(
+                title=f"Informe de mantenimiento: {report.title}",
+                filename=f"informe_mantenimiento_{report.id}",
+                columns=MAINTENANCE_COLUMNS,
+                rows=self._maintenance_rows(records),
+            ),
+        )
+        sent = self._local(report.created_at)
+        filters = "; ".join(f"{k}: {v}" for k, v in (report.filters or {}).items()) or "ninguno"
+        sections = [
+            ("Resumen del trabajo", report.observations),
+            ("Problemas encontrados", report.findings),
+            ("Recomendaciones y repuestos a comprar", report.recommendations),
+            ("Pendientes para el periodo siguiente", report.pending_work),
+        ]
+        out.filters = [
+            f"Periodo: {report.period_from:%d/%m/%Y} al {report.period_to:%d/%m/%Y}",
+            f"Enviado por {report.author.full_name} el {sent:%d/%m/%Y %H:%M}" if sent else "",
+            f"Filtros aplicados al elegir los mantenimientos: {filters}",
+            *(f"{label}: {text}" for label, text in sections if text),
+        ]
+        out.generated_at = utcnow().astimezone(self.tz)
+        out.generated_by = ctx.user.full_name if ctx.user else None
+        return out
 
     # --- Estimación de volumen ----------------------------------------------------------
 

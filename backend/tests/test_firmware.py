@@ -158,3 +158,85 @@ def test_station_defaults_never_expose_the_wifi_password(admin_client, station, 
     release = admin_client.post(RELEASES, content=image("0.7.0"), headers=BINARY).json()
     payload = {"device_id": station["device"]["id"], "release_id": release["id"]}
     assert admin_client.post("/api/v1/firmware/first-install", json=payload).json()["wifi_password"] == "clave-wifi"
+
+
+def test_scheduled_update_waits_for_its_date(admin_client, client, station, travel):  # noqa: F811
+    from datetime import UTC, datetime, timedelta
+
+    from tests.test_iot import BATCH, batch, reading
+
+    release = admin_client.post(RELEASES, content=image("0.4.0"), headers=BINARY).json()
+    device_id = station["device"]["id"]
+    now = datetime.now(UTC)
+
+    def schedule(when, release_id=release["id"]):
+        body = {"release_id": release_id, "device_ids": [device_id], "scheduled_at": when}
+        return admin_client.put(ASSIGN, json=body)
+
+    # Validaciones de la fecha programada.
+    assert schedule((now - timedelta(hours=1)).isoformat()).json()["error"]["code"] == "programacion_pasada"
+    assert schedule((now + timedelta(minutes=2)).isoformat()).json()["error"]["code"] == "programacion_pasada"
+    assert schedule((now + timedelta(days=91)).isoformat()).json()["error"]["code"] == "programacion_muy_lejana"
+    assert schedule((now + timedelta(days=1)).isoformat(), None).json()["error"]["code"] == "programacion_sin_version"
+    assert schedule("2026-12-24T10:00:00").status_code == 422  # sin zona horaria
+
+    when = now + timedelta(days=1)
+    assert schedule(when.isoformat()).json()[0]["firmware_scheduled_at"] is not None
+    ota = {**headers(station), "x-ESP32-version": "0.3.5"}
+    sent = client.post(BATCH, json=batch(reading("temp", 10, "C")), headers=headers(station)).json()
+    assert sent["firmware_update"] is False  # todavía no llegó la fecha
+    assert client.get(OTA, headers=ota).status_code == 304
+
+    travel(when + timedelta(minutes=1))
+    sent = client.post(BATCH, json=batch(reading("temp", 11, "C")), headers=headers(station)).json()
+    assert sent["firmware_update"] is True  # la estación la consulta sin esperar la hora
+    assert client.get(OTA, headers=ota).status_code == 200
+
+    # «Actualizar ahora»: sin fecha, queda lista en la próxima consulta; cancelar borra la programación.
+    travel(None)
+    assert schedule(None).json()[0]["firmware_scheduled_at"] is None
+    assert client.get(OTA, headers=ota).status_code == 200
+    cancelled = admin_client.put(ASSIGN, json={"release_id": None, "device_ids": [device_id]}).json()[0]
+    assert cancelled["target_firmware_version"] is None
+    assert client.get(OTA, headers=ota).status_code == 304
+
+
+def test_update_state_waiting_updating_retrying_and_done(admin_client, client, station, travel):  # noqa: F811
+    from datetime import UTC, datetime, timedelta
+
+    from tests.test_iot import BATCH, batch, reading
+
+    release = admin_client.post(RELEASES, content=image("0.5.0"), headers=BINARY).json()
+    device_id = station["device"]["id"]
+
+    def state():
+        device = next(d for d in admin_client.get("/api/v1/devices").json() if d["id"] == device_id)
+        return device["firmware_update_state"], device
+
+    def send(version):
+        body = {**batch(reading("temp", 10, "C")), "firmware_version": version}
+        return client.post(BATCH, json=body, headers=headers(station)).json()
+
+    assert state()[0] == "sin_asignar"
+    admin_client.put(ASSIGN, json={"release_id": release["id"], "device_ids": [device_id]})
+    assert state()[0] == "en_espera"
+    assert send("0.4.0")["firmware_update"] is True
+
+    # Descarga la imagen: queda «actualizando» y no se le vuelve a avisar en cada lote.
+    assert client.get(OTA, headers={**headers(station), "x-ESP32-version": "0.4.0"}).status_code == 200
+    assert state()[0] == "actualizando"
+    assert send("0.4.0")["firmware_update"] is False
+
+    # Sin confirmar la versión nueva tras el plazo: se da por fallida y se reintenta.
+    travel(datetime.now(UTC) + timedelta(minutes=11))
+    assert state()[0] == "reintentando"
+    assert send("0.4.0")["firmware_update"] is True
+
+    # Informa la versión asignada: terminó.
+    travel(None)
+    client.get(OTA, headers={**headers(station), "x-ESP32-version": "0.4.0"})
+    send("0.5.0")
+    current, device = state()
+    assert current == "actualizada"
+    assert device["firmware_updated_at"] is not None
+    assert device["firmware_download_started_at"] is None

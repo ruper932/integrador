@@ -5,10 +5,11 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Query, Response
 from pydantic import AwareDatetime, BaseModel, Field
 
+from app.business.services.date_bounds_service import DateBoundsService, DateSource
 from app.business.services.report_catalog import FILTER_LABELS
 from app.business.services.report_service import ReportFilters, ReportService
 from app.core.permissions import Permission
-from app.presentation.api.deps import AuthContext, DbSession, require
+from app.presentation.api.deps import AuthContext, CurrentAuth, DbSession, require
 from app.presentation.schemas.incidents import IncidentStatus, Priority
 from app.presentation.schemas.inventory import FinalStatus, ItemCondition, MaintenanceType
 from app.presentation.schemas.iot import Bucket, Connection, DeviceStatus
@@ -94,6 +95,26 @@ def report_filter_options(db: DbSession, auth: ReportGenerator) -> FilterOptions
         actors=people(options.actors),
         audit_actions=options.audit_actions,
     )
+
+
+class DateBoundsOut(BaseModel):
+    first: AwareDatetime | None = Field(description="Primer registro (vacío si no hay registros visibles)")
+    last: AwareDatetime | None = Field(description="Último registro")
+
+
+@router.get(
+    "/reports/date-bounds",
+    response_model=DateBoundsOut,
+    summary="Primer y último registro de las fuentes indicadas, para validar los filtros de fecha",
+)
+def report_date_bounds(
+    db: DbSession,
+    auth: CurrentAuth,
+    sources: Annotated[list[DateSource], Query(min_length=1, max_length=6)],
+) -> DateBoundsOut:
+    # Cada fuente exige el permiso de su módulo; las que el usuario no puede consultar se omiten.
+    bounds = DateBoundsService(db).bounds(auth.ctx, sources)
+    return DateBoundsOut(first=bounds.first, last=bounds.last)
 
 
 def report_filters(  # noqa: PLR0913 - cada filtro es un parámetro de consulta documentado

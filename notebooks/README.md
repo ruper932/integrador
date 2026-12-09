@@ -24,14 +24,15 @@ Decisiones, datos, métricas y limitaciones: [../docs/modelo_titicachi.md](../do
 
 Leyendas, fuentes y ubicación sugerida de cada figura: [../docs/figuras/README.md](../docs/figuras/README.md).
 
-## `simulacion/` — simulación con datos sintéticos
+## `simulacion/` — simulación con el clima de NASA POWER de Titicachi
 
-Prueba el flujo del único modelo de predicción de volumen antes de contar con datos reales.
-**No es el modelo de producción** (pendiente). Resultados y supuestos: [../docs/simulacion_ml.md](../docs/simulacion_ml.md).
+Prueba el flujo del único modelo de predicción de volumen con una estación completa (incluye viento y
+niebla) a partir del clima real de Titicachi; el volumen sale de la fórmula física. **No es el modelo de
+producción** (pendiente). Resultados y supuestos: [../docs/simulacion_ml.md](../docs/simulacion_ml.md).
 
 | Paso | Script |
 |---|---|
-| 1. Datos horarios sintéticos | `generar_datos.py` |
+| 1. Datos horarios de estación a partir de NASA POWER | `generar_datos.py` |
 | 2. Conjunto diario (sin datos futuros) | `preparar_datos.py` |
 | 3. Entrenamiento y evaluación temporal | `entrenar_evaluar.py` |
 | 4. Inferencia de ejemplo | `inferir.py` |

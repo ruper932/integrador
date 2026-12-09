@@ -126,3 +126,32 @@ def test_permissions(make_client, factory, artifact):  # noqa: F811
     maintenance = factory.client_for(make_client(), "mant-pred", ["mantenimiento"])
     assert maintenance.get(URL).status_code == 403
     assert make_client().get(URL).status_code == 401
+
+
+def test_recalculate_updates_a_prediction_made_without_readings(admin_client, db, client, station, climate_artifact):  # noqa: F811
+    target = datetime.now(TZ).date() - timedelta(days=1)
+    service = PredictionHistoryService(db)
+    [before] = service.record(None, origin="automatica", target_date=target)
+    assert "humedad_media" in before.filled  # la estación todavía no había enviado nada
+    # Llegan las lecturas atrasadas: sin recalcular, la predicción guardada no cambia.
+    feed(admin_client, client, station, days=3)
+    [same] = service.record(None, origin="automatica", target_date=target)
+    assert same.id == before.id and "humedad_media" in same.filled
+    [after] = service.record(None, origin="automatica", target_date=target, recalculate=True)
+    assert after.id == before.id and after.origin == "retrospectiva"
+    assert after.variables["humedad_media"] == 92.0 and "humedad_media" not in after.filled
+    assert db.scalars(select(AuditLog).where(AuditLog.action == "prediccion.recalcular")).first() is not None
+
+
+def test_weekly_outlook_sums_last_week_and_forecasts_the_next(admin_client, client, station, climate_artifact):  # noqa: F811
+    empty = admin_client.get("/api/v1/ml/outlook").json()
+    assert empty["estaciones"] == [] and empty["semana_pasada"]["total_litros"] is None  # sin volumen, no cuenta
+    feed(admin_client, client, station)
+    outlook = admin_client.get("/api/v1/ml/outlook").json()
+    assert outlook["estaciones"] == [station["device"]["code"]]
+    past, following = outlook["semana_pasada"], outlook["proxima_semana"]
+    assert past["dias_con_datos"] == 7 and past["total_litros"] == 168.0  # 24 L por día completo
+    assert [d["metodo"] for d in following["dias"]] == ["modelo"] + ["climatologia"] * 6
+    assert following["dias"][0]["litros"] == 20.0  # la estimación del modelo para hoy
+    assert 0.5 <= following["ajuste_climatologia"] <= 1.5 and following["total_litros"] > 20.0
+    assert client.get("/api/v1/ml/outlook").status_code == 401

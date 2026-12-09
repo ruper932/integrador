@@ -138,7 +138,13 @@ class IngestionService:
         batch.duplicate_count = outcome.duplicates
         device.last_seen_at = now
         if firmware_version:
-            device.firmware_version = firmware_version[:40]
+            reported = firmware_version[:40]
+            target = device.target_firmware_version
+            # Primera vez que informa la versión asignada: la actualización por Wi-Fi terminó.
+            if target == reported and (reported != device.firmware_version or device.firmware_download_started_at):
+                device.firmware_updated_at = now
+                device.firmware_download_started_at = None
+            device.firmware_version = reported
         try:
             self.session.commit()
         except IntegrityError:

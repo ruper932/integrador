@@ -1,7 +1,8 @@
 import { KeyRound, Pencil, UserRound } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useLocation } from 'react-router'
 
+import { FormDialog } from '@/components/FormDialog'
 import { Loading, Notice, PageHeader, StatusBadge } from '@/components/common'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -76,14 +77,14 @@ export function ProfilePage() {
   const [editing, setEditing] = useState(false)
   const [saved, setSaved] = useState(false)
   const location = useLocation()
-
-  // El menú de usuario enlaza a /perfil#contrasena.
-  useEffect(() => {
-    if (location.hash === '#contrasena' && me.data) {
-      document.getElementById('contrasena')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-      document.getElementById('current_password')?.focus({ preventScroll: true })
-    }
-  }, [location.hash, me.data])
+  // El menú de usuario enlaza a /perfil#contrasena: abre la ventana de cambio de contraseña. Se ajusta al cambiar
+  // el enlace (también estando ya en el perfil).
+  const [passwordOpen, setPasswordOpen] = useState(location.hash === '#contrasena')
+  const [seenHash, setSeenHash] = useState(location.hash)
+  if (seenHash !== location.hash) {
+    setSeenHash(location.hash)
+    if (location.hash === '#contrasena') setPasswordOpen(true)
+  }
 
   if (me.isLoading || !me.data) return <Loading />
   const user = me.data
@@ -112,35 +113,20 @@ export function ProfilePage() {
                 </CardTitle>
                 <CardDescription>Datos personales e información laboral</CardDescription>
               </div>
-              {!editing && (
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    setSaved(false)
-                    setEditing(true)
-                  }}
-                >
-                  <Pencil /> Editar datos
-                </Button>
-              )}
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setSaved(false)
+                  setEditing(true)
+                }}
+              >
+                <Pencil /> Editar datos
+              </Button>
             </div>
           </CardHeader>
           <CardContent className="grid gap-4">
-            {saved && !editing && (
-              <Notice tone="success">Datos actualizados.</Notice>
-            )}
-            {editing ? (
-              <UserForm
-                mode="self"
-                user={user}
-                onDone={(result) => {
-                  setEditing(false)
-                  setSaved(result === null)
-                }}
-              />
-            ) : (
-              <ProfileSummary me={user} />
-            )}
+            {saved && <Notice tone="success">Datos actualizados.</Notice>}
+            <ProfileSummary me={user} />
           </CardContent>
         </Card>
 
@@ -171,22 +157,36 @@ export function ProfilePage() {
               <p className="text-muted-foreground mt-3 text-xs">
                 El usuario, los roles y el cargo los administra el administrador del sistema.
               </p>
-            </CardContent>
-          </Card>
-
-          <Card id="contrasena" className="scroll-mt-24">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <KeyRound className="size-5" /> Cambiar contraseña
-              </CardTitle>
-              <CardDescription>Al cambiarla se cierran sus sesiones en otros equipos.</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <ChangePasswordForm username={user.username} />
+              <Button variant="outline" className="mt-4 w-full" onClick={() => setPasswordOpen(true)}>
+                <KeyRound /> Cambiar contraseña
+              </Button>
             </CardContent>
           </Card>
         </div>
       </div>
+
+      {editing && (
+        <FormDialog size="xl" title="Editar mis datos" description="Datos personales, contacto y formación." onClose={() => setEditing(false)}>
+          <UserForm
+            mode="self"
+            user={user}
+            onDone={(result) => {
+              setEditing(false)
+              setSaved(result === null)
+            }}
+          />
+        </FormDialog>
+      )}
+      {passwordOpen && (
+        <FormDialog
+          size="sm"
+          title="Cambiar contraseña"
+          description="Al cambiarla se cierran sus sesiones en otros equipos."
+          onClose={() => setPasswordOpen(false)}
+        >
+          <ChangePasswordForm username={user.username} />
+        </FormDialog>
+      )}
     </>
   )
 }

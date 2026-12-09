@@ -83,3 +83,44 @@ class ComparisonOut(BaseModel):
     date_to: date
     summary: ComparisonSummaryOut
     items: list[PredictionOut]
+
+
+# --- Agua de la última semana y prevista para la siguiente --------------------------------------
+
+
+class OutlookDayOut(BaseModel):
+    fecha: date
+    litros: float | None = Field(description="Total del día de las estaciones incluidas (null: sin datos)")
+    metodo: Literal["modelo", "climatologia"] | None = Field(
+        default=None, description="Previsión: hoy con el modelo; los días siguientes con la climatología ajustada"
+    )
+
+
+class OutlookPastWeekOut(BaseModel):
+    desde: date
+    hasta: date
+    total_litros: float | None = Field(description="Agua captada en los 7 días completos anteriores a hoy")
+    dias_con_datos: int
+    dias: list[OutlookDayOut]
+
+
+class OutlookNextWeekOut(BaseModel):
+    desde: date
+    hasta: date
+    total_litros: float | None = Field(description="Agua prevista para hoy y los 6 días siguientes")
+    ajuste_climatologia: float | None = Field(
+        description="Cociente entre lo captado y lo que la climatología esperaba la última semana (0,5–1,5)"
+    )
+    dias: list[OutlookDayOut]
+
+
+class WeeklyOutlookOut(BaseModel):
+    provisional: bool
+    modelo_disponible: bool
+    motivo: str | None
+    version_modelo: str | None
+    generado_en: datetime
+    estaciones: list[str] = Field(description="Estaciones activas que enviaron volumen la última semana")
+    semana_pasada: OutlookPastWeekOut
+    proxima_semana: OutlookNextWeekOut
+    variacion: float | None = Field(description="Cambio relativo de la próxima semana frente a la pasada")
