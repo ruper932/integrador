@@ -94,7 +94,7 @@ def rolling_mean(values: np.ndarray, window: int) -> np.ndarray:
 
 
 def save(fig: plt.Figure, name: str) -> None:
-    fig.savefig(OUT / name)
+    fig.savefig(OUT / name, metadata={"Software": None})  # sin la marca de la herramienta en el PNG
     plt.close(fig)
     print(OUT / name)
 

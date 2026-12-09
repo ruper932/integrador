@@ -799,7 +799,10 @@ def main() -> None:
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     c = canvas.Canvas(str(OUTPUT), pagesize=(PAGE_W, PAGE_H), invariant=1)
     c.setTitle("Diagramado del hardware de la estación IoT")
-    c.setAuthor("Sistema de monitoreo de atrapanieblas")
+    # Sin metadatos de autor ni de la herramienta (ReportLab escribe «anonymous» y su nombre por defecto).
+    c.setAuthor("")
+    c.setCreator("")
+    c.setProducer("")
     c.setSubject(f"Conexiones del ESP32 (30 y 38 pines), firmware {FIRMWARE_VERSION}")
     cover_page(c)
     c.showPage()
