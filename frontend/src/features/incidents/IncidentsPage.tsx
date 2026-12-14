@@ -21,7 +21,7 @@ import { AutoBadge, IncidentStatusBadge, IncidentTimeline, PriorityBadge, report
 import { PRIORITY_LABELS, STATUS_LABELS, STATUS_ORDER } from '@/features/incidents/labels'
 import { FINAL_LABELS, TYPE_LABELS } from '@/features/maintenance/labels'
 import { MaintenanceForm } from '@/features/maintenance/MaintenanceForm'
-import { api } from '@/lib/api'
+import { api, applyFieldErrors } from '@/lib/api'
 import { ACTION_LABELS, incidentNextStep, type Viewer } from '@/lib/flow'
 import { FilterToolbar } from '@/features/reports/FilterToolbar'
 import { listParams } from '@/features/reports/params'
@@ -73,6 +73,7 @@ function ReportForm({ onDone, onCancel }: { onDone: (incident: Incident) => void
   const devices = useDevices()
   const sensors = useSensors()
   const form = useForm<ReportValues>({
+    mode: 'onTouched',
     resolver: zodResolver(reportSchema),
     defaultValues: { title: '', description: '', priority: 'media', location_reference: '', device_id: '', sensor_id: '' },
   })
@@ -93,6 +94,8 @@ function ReportForm({ onDone, onCancel }: { onDone: (incident: Incident) => void
       qc.invalidateQueries({ queryKey: ['incidents'] })
       onDone(incident)
     },
+    onError: (e) =>
+      applyFieldErrors(e, form.setError, ['title', 'description', 'priority', 'location_reference', 'device_id', 'sensor_id']),
   })
   const { errors } = form.formState
 
@@ -100,7 +103,7 @@ function ReportForm({ onDone, onCancel }: { onDone: (incident: Incident) => void
     <form onSubmit={form.handleSubmit((v) => create.mutate(v))} className="grid gap-3" noValidate>
       <div className="grid gap-3 sm:grid-cols-[1fr_12rem]">
         <Field label="¿Qué sucede?" htmlFor="inc-title" error={errors.title?.message}>
-          <Input id="inc-title" placeholder="Ej.: Malla rota en el atrapanieblas sur" {...form.register('title')} />
+          <Input id="inc-title" placeholder="Ej.: Malla rota en el atrapanieblas sur" maxLength={120} {...form.register('title')} />
         </Field>
         <Field label="Prioridad" htmlFor="inc-priority">
           <NativeSelect id="inc-priority" {...form.register('priority')}>
@@ -116,6 +119,7 @@ function ReportForm({ onDone, onCancel }: { onDone: (incident: Incident) => void
         <Textarea
           id="inc-desc"
           rows={3}
+          maxLength={2000}
           placeholder="Qué observó, desde cuándo y cualquier detalle útil para el personal de mantenimiento."
           {...form.register('description')}
         />
@@ -144,7 +148,7 @@ function ReportForm({ onDone, onCancel }: { onDone: (incident: Incident) => void
           </NativeSelect>
         </Field>
         <Field label="Lugar (opcional)" htmlFor="inc-place" error={errors.location_reference?.message}>
-          <Input id="inc-place" placeholder="Ej.: junto al tanque principal" {...form.register('location_reference')} />
+          <Input id="inc-place" placeholder="Ej.: junto al tanque principal" maxLength={200} {...form.register('location_reference')} />
         </Field>
       </div>
       <ErrorAlert error={create.error} />

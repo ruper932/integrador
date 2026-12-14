@@ -38,6 +38,9 @@ ADJUSTMENT_SURPLUS = "ajuste_sobrante"
 ADJUSTMENT_SHORTAGE = "ajuste_faltante"
 
 
+MAX_STOCK = Decimal("999999999.999")
+
+
 class InventoryService:
     def __init__(self, session: Session) -> None:
         self.session = session
@@ -253,6 +256,11 @@ class InventoryService:
                 f"solicitado {quantity.normalize()} {item.unit}.",
                 code="stock_insuficiente",
                 details={"item_id": item.id, "disponible": str(stock_before), "solicitado": str(quantity)},
+            )
+        if stock_after > MAX_STOCK:  # la columna es NUMERIC(12, 3): más desbordaría (error 500)
+            raise BusinessRuleError(
+                f"El stock de '{item.code}' superaría el máximo admitido ({MAX_STOCK.normalize()} {item.unit}).",
+                code="stock_excedido",
             )
         item.current_stock = stock_after
         movement = self.movements.add(

@@ -23,13 +23,13 @@ function ResolveDialog({ request, onClose }: { request: RecoveryRequest; onClose
       (
         await api.post<{ temporary_password: string | null }>(`/admin/recovery-requests/${request.id}/approve`, {
           identity_verified: verified,
-          verification_note: note,
+          verification_note: note.trim(),
         })
       ).data,
     onSuccess: refresh,
   })
   const reject = useMutation({
-    mutationFn: () => api.post(`/admin/recovery-requests/${request.id}/reject`, { reason: note }),
+    mutationFn: () => api.post(`/admin/recovery-requests/${request.id}/reject`, { reason: note.trim() }),
     onSuccess: () => {
       refresh()
       onClose()
@@ -63,11 +63,12 @@ function ResolveDialog({ request, onClose }: { request: RecoveryRequest; onClose
             <Field
               label="Cómo se verificó o motivo del rechazo"
               htmlFor={`note-${request.id}`}
-              hint="Obligatorio para aprobar o rechazar (mínimo 3 caracteres)."
+              hint="Obligatorio para aprobar o rechazar (entre 3 y 500 caracteres)."
             >
               <Input
                 id={`note-${request.id}`}
                 value={note}
+                maxLength={500}
                 onChange={(e) => setNote(e.target.value)}
                 placeholder="Ej.: presentó su carnet de identidad"
               />

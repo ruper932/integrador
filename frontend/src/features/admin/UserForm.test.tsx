@@ -10,6 +10,7 @@ const catalogs: Record<string, unknown> = {
   '/catalogs/academic-levels': [{ id: 1, code: 'licenciatura', name: 'Licenciatura', min_graduation_age: 21 }],
   '/catalogs/institutions': [{ id: 1, name: 'Universidad Mayor de San Andrés', acronym: 'UMSA', institution_type: 'universidad_publica', city: 'La Paz', is_active: true }],
   '/catalogs/positions': [{ id: 1, code: 'docente', name: 'Docente / facilitador/a' }],
+  '/auth/me': { permissions: ['usuarios.gestionar'] },
 }
 
 function renderForm() {
@@ -34,8 +35,10 @@ describe('UserForm', () => {
     await userEvent.type(screen.getByLabelText('Cédula de identidad (CI)'), '12AB')
     await userEvent.type(screen.getByLabelText('Número de celular'), '22445566')
     await userEvent.click(screen.getByRole('button', { name: 'Crear usuario' }))
-    expect(await screen.findByText('Solo números (4 a 10 dígitos)')).toBeInTheDocument()
-    expect(screen.getByText('8 dígitos, inicia en 6 o 7')).toBeInTheDocument()
+    // Las letras no se pueden escribir en el CI: queda «12», que es demasiado corto.
+    expect(screen.getByLabelText('Cédula de identidad (CI)')).toHaveValue('12')
+    expect(await screen.findByText('Ingrese el CI: solo números, de 4 a 10 dígitos')).toBeInTheDocument()
+    expect(screen.getByText('Ingrese un celular de 8 dígitos que empiece con 6 o 7')).toBeInTheDocument()
     expect(screen.getByText('Indique al menos un apellido')).toBeInTheDocument()
     expect(post).not.toHaveBeenCalled()
   })
@@ -105,5 +108,59 @@ describe('UserForm', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Crear usuario' }))
     expect(await screen.findByText(new RegExp(`el egreso debe ser desde ${birthYear + 21}`))).toBeInTheDocument()
     expect(post).not.toHaveBeenCalled()
+  })
+
+  it('no deja escribir caracteres inválidos en celular, nombres, complemento y año de egreso', async () => {
+    renderForm()
+    const phone = await screen.findByLabelText('Número de celular')
+    await userEvent.type(phone, '+591 7-123')
+    expect(phone).toHaveValue('5917123')
+    await userEvent.type(screen.getByLabelText('Nombres'), 'Ana2 María_')
+    expect(screen.getByLabelText('Nombres')).toHaveValue('Ana María')
+    await userEvent.type(screen.getByLabelText('Complemento'), '-1a')
+    expect(screen.getByLabelText('Complemento')).toHaveValue('1a')
+    await userEvent.type(screen.getByLabelText('Usuario'), 'ana maría')
+    expect(screen.getByLabelText('Usuario')).toHaveValue('anamara')
+    await userEvent.click(screen.getByRole('button', { name: 'Título' }))
+    await userEvent.type(screen.getByLabelText('Año de egreso'), '20a1x5')
+    expect(screen.getByLabelText('Año de egreso')).toHaveValue('2015')
+  })
+
+  it('muestra el error al salir del campo, no mientras se escribe por primera vez', async () => {
+    renderForm()
+    const phone = await screen.findByLabelText('Número de celular')
+    await userEvent.type(phone, '7')
+    expect(screen.queryByText(/celular de 8 dígitos/)).not.toBeInTheDocument()
+    await userEvent.tab()
+    expect(await screen.findByText('Ingrese un celular de 8 dígitos que empiece con 6 o 7')).toBeInTheDocument()
+  })
+
+  it('marca en el campo el CI que el servidor rechaza por duplicado', async () => {
+    const post = renderForm()
+    const { AxiosError, AxiosHeaders } = await import('axios')
+    const config = { headers: new AxiosHeaders() }
+    post.mockRejectedValue(
+      new AxiosError('409', 'ERR_BAD_REQUEST', config, null, {
+        status: 409,
+        statusText: '',
+        headers: {},
+        config,
+        data: { error: { code: 'ci_duplicado', message: 'Ya existe un usuario registrado con ese número de CI.', details: null } },
+      }),
+    )
+    await fillRequired('1990-04-12')
+    await userEvent.click(screen.getByRole('button', { name: 'Crear usuario' }))
+    expect(await screen.findByText('Ya existe un usuario registrado con ese número de CI')).toBeInTheDocument()
+    expect(screen.getByLabelText('Cédula de identidad (CI)')).toHaveFocus()
+  })
+
+  it('Enter en «Nueva institución» no envía el formulario del usuario', async () => {
+    const post = renderForm()
+    await screen.findByLabelText('Usuario')
+    await userEvent.click(screen.getByRole('button', { name: 'Título' }))
+    await userEvent.click(screen.getByRole('button', { name: /Agregar institución/ }))
+    await userEvent.type(screen.getByLabelText('Nueva institución'), 'Un{Enter}')
+    expect(post).not.toHaveBeenCalled()
+    expect(screen.getByText('Mínimo 3 caracteres')).toBeInTheDocument()
   })
 })

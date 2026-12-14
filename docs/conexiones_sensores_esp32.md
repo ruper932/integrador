@@ -10,6 +10,9 @@
 > es `frontend/public/documentos/diagrama_hardware_estacion.pdf` y se regenera con
 > `backend/.venv/bin/python docs/hardware/generar_diagrama_hardware.py`, que lee los pines de `config.h`:
 > después de cambiar una conexión, vuelva a ejecutarlo.
+>
+> **Esquemático** (símbolos IEC, Anexo 7 del informe): `docs/hardware/esquematico_estacion.drawio`, generado con
+> `backend/.venv/bin/python docs/hardware/generar_esquematico.py` (también lee los pines de `config.h`).
 
 ## Placa de 30 o de 38 pines
 

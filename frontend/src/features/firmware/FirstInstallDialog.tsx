@@ -69,6 +69,7 @@ export function FirstInstallDialog({ releases, onClose }: { releases: FirmwareRe
   const [chosenDevice, setDeviceId] = useState<string | null>(null)
   const [ssidInput, setSsid] = useState<string | null>(null)
   const [wifiPassword, setWifiPassword] = useState('')
+  const [passwordTouched, setPasswordTouched] = useState(false)
   const [apiUrlInput, setApiUrl] = useState<string | null>(null)
   const [ntpInput, setNtp] = useState<string | null>(null)
   const [steps, setSteps] = useState<StepState[]>(STEPS.map(() => 'pendiente'))
@@ -95,9 +96,18 @@ export function FirstInstallDialog({ releases, onClose }: { releases: FirmwareRe
         ? 'Indique la IP del servidor en la red: el ESP32 no llega a «localhost»'
         : undefined,
     ntp: !ntp.trim() || LOCAL_HOSTS.test(ntp.trim()) ? 'Indique la IP del servidor en la red local' : undefined,
-    ssid: ssid.trim() ? undefined : 'Indique el nombre de la red Wi-Fi',
+    ssid: !ssid.trim()
+      ? 'Indique el nombre de la red Wi-Fi'
+      : ssid.trim().length > 32
+        ? 'El nombre de una red Wi-Fi tiene como máximo 32 caracteres'
+        : undefined,
+    // WPA2: de 8 a 63 caracteres; vacía si la red es abierta o si se usa la guardada en el servidor.
+    password:
+      wifiPassword && (wifiPassword.length < 8 || wifiPassword.length > 63)
+        ? 'La contraseña Wi-Fi debe tener entre 8 y 63 caracteres'
+        : undefined,
   }
-  const ready = Boolean(releaseId && deviceId && !invalid.apiUrl && !invalid.ntp && !invalid.ssid)
+  const ready = Boolean(releaseId && deviceId && !invalid.apiUrl && !invalid.ntp && !invalid.ssid && !invalid.password)
 
   const mark = (index: number, state: StepState) => setSteps((s) => s.map((v, i) => (i === index ? state : v)))
   const write = (line: string) => setLog((l) => [...l.slice(-40), line])
@@ -221,17 +231,20 @@ export function FirstInstallDialog({ releases, onClose }: { releases: FirmwareRe
                 </NativeSelect>
               </Field>
               <Field label="Red Wi-Fi" htmlFor="fi-ssid" error={ssid ? invalid.ssid : undefined}>
-                <Input id="fi-ssid" value={ssid} onChange={(e) => setSsid(e.target.value)} disabled={busy} autoComplete="off" />
+                <Input id="fi-ssid" maxLength={32} value={ssid} onChange={(e) => setSsid(e.target.value)} disabled={busy} autoComplete="off" />
               </Field>
               <Field
                 label="Contraseña de la red Wi-Fi"
                 htmlFor="fi-pass"
+                error={passwordTouched ? invalid.password : undefined}
                 hint={passwordSaved ? 'Guardada en el servidor: déjela vacía para usarla (no se muestra)' : 'Se envía solo al ESP32; no se muestra ni se registra'}
               >
                 <PasswordInput
                   id="fi-pass"
                   value={wifiPassword}
+                  maxLength={63}
                   onChange={(e) => setWifiPassword(e.target.value)}
+                  onBlur={() => setPasswordTouched(true)}
                   disabled={busy}
                   autoComplete="off"
                   placeholder={passwordSaved ? '•••••••• (guardada)' : undefined}

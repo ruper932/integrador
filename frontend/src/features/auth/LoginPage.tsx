@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { AuthShell } from '@/features/auth/AuthShell'
 import { useLogin, useMe } from '@/features/auth/useAuth'
+import { ALLOW } from '@/lib/validation'
 
 export { AuthShell } from '@/features/auth/AuthShell'
 
@@ -25,7 +26,7 @@ export function LoginPage() {
   const login = useLogin()
   const navigate = useNavigate()
   const location = useLocation()
-  const form = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: { username: '', password: '' } })
+  const form = useForm<FormValues>({ mode: 'onTouched', resolver: zodResolver(schema), defaultValues: { username: '', password: '' } })
   // Tras iniciar sesión se vuelve a la página que se intentaba abrir.
   const from = (location.state as { from?: string } | null)?.from ?? '/'
 
@@ -43,10 +44,10 @@ export function LoginPage() {
       <form onSubmit={onSubmit} className="grid gap-4" noValidate>
         <ErrorAlert error={login.error} title="No se pudo iniciar sesión" />
         <Field label="Usuario" htmlFor="username" error={form.formState.errors.username?.message}>
-          <Input id="username" autoComplete="username" autoCapitalize="none" spellCheck={false} autoFocus {...form.register('username')} />
+          <Input id="username" autoComplete="username" autoCapitalize="none" spellCheck={false} autoFocus maxLength={64} allow={ALLOW.code} {...form.register('username')} />
         </Field>
         <Field label="Contraseña" htmlFor="password" error={form.formState.errors.password?.message}>
-          <PasswordInput id="password" autoComplete="current-password" {...form.register('password')} />
+          <PasswordInput id="password" autoComplete="current-password" maxLength={128} {...form.register('password')} />
         </Field>
         <Button type="submit" size="lg" disabled={login.isPending}>
           <LogIn /> {login.isPending ? 'Ingresando…' : 'Ingresar'}

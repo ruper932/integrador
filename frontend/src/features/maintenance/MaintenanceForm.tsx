@@ -11,9 +11,14 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { refreshStations, useDevices, useSensors } from '@/features/devices/api'
 import { FINAL_LABELS, FINAL_STATUSES, MAINTENANCE_TYPES, TYPE_LABELS } from '@/features/maintenance/labels'
-import { api } from '@/lib/api'
+import { api, applyFieldErrors } from '@/lib/api'
 import { formatNumber, localInputToIso, nowForInput } from '@/lib/format'
+import { ALLOW, quantity, toApiNumber } from '@/lib/validation'
 import type { Device, Incident, InventoryItem, Page, Sensor } from '@/types/api'
+
+// Igual que el backend (maintenance_service.MAX_PAST_DAYS): un año anterior suele ser un error de tipeo.
+const MAX_PAST_DAYS = 365
+const DAY_MS = 86_400_000
 
 const schema = z
   .object({
@@ -22,14 +27,18 @@ const schema = z
     performed_at: z
       .string()
       .min(1, 'Indique la fecha')
-      .refine((v) => new Date(v).getTime() <= Date.now() + 60_000, 'No puede estar en el futuro'),
+      .refine((v) => new Date(v).getTime() <= Date.now() + 60_000, 'No puede estar en el futuro')
+      .refine(
+        (v) => new Date(v).getTime() >= Date.now() - MAX_PAST_DAYS * DAY_MS,
+        `No puede tener más de ${MAX_PAST_DAYS} días: revise el año`,
+      ),
     maintenance_type: z.enum(MAINTENANCE_TYPES),
     final_status: z.enum(FINAL_STATUSES),
-    description: z.string().trim().min(5, 'Describa el trabajo realizado').max(4000, 'Máximo 4000 caracteres'),
+    description: z.string().trim().min(5, 'Describa el trabajo realizado (mínimo 5 caracteres)').max(4000, 'Máximo 4000 caracteres'),
     parts: z.array(
       z.object({
         item_id: z.string().min(1, 'Seleccione el repuesto'),
-        quantity: z.string().regex(/^\d+(\.\d{1,3})?$/, 'Cantidad inválida').refine((v) => Number(v) > 0, 'Mayor que cero'),
+        quantity: quantity.refine((v) => Number(toApiNumber(v)) > 0, 'Mayor que cero'),
       }),
     ),
   })
@@ -84,6 +93,7 @@ function WorkForm({
 }) {
   const qc = useQueryClient()
   const form = useForm<FormValues>({
+    mode: 'onTouched',
     // Los repuestos dependen del inventario: sin repetir y sin superar el stock disponible.
     resolver: zodResolver(
       schema.superRefine((v, ctx) => {
@@ -95,7 +105,7 @@ function WorkForm({
           }
           seen.add(p.item_id)
           const item = items.find((i) => String(i.id) === p.item_id)
-          if (item && Number(p.quantity) > Number(item.current_stock)) {
+          if (item && Number(toApiNumber(p.quantity)) > Number(item.current_stock)) {
             ctx.addIssue({
               code: 'custom',
               path: ['parts', index, 'quantity'],
@@ -125,7 +135,7 @@ function WorkForm({
         maintenance_type: v.maintenance_type,
         final_status: v.final_status,
         description: v.description,
-        parts: v.parts.map((p) => ({ item_id: Number(p.item_id), quantity: p.quantity })),
+        parts: v.parts.map((p) => ({ item_id: Number(p.item_id), quantity: toApiNumber(p.quantity) })),
       }
       if (incident) await api.post(`/incidents/${incident.id}/finish`, work)
       else await api.post('/maintenance', { ...work, performed_at: localInputToIso(v.performed_at) })
@@ -137,6 +147,10 @@ function WorkForm({
       refreshStations(qc) // el estado final cambia el del sensor o la estación
       onDone()
     },
+    onError: (e) =>
+      applyFieldErrors(e, form.setError, ['device_id', 'sensor_id', 'performed_at', 'maintenance_type', 'final_status', 'description'], {
+        fecha_muy_antigua: 'performed_at',
+      }),
   })
   const { errors } = form.formState
   const itemById = new Map(items.map((i) => [String(i.id), i]))
@@ -199,7 +213,7 @@ function WorkForm({
         </Field>
       </div>
       <Field label="Trabajo realizado" htmlFor={`${prefix}-desc`} error={errors.description?.message}>
-        <Textarea id={`${prefix}-desc`} rows={3} {...form.register('description')} />
+        <Textarea id={`${prefix}-desc`} rows={3} maxLength={4000} {...form.register('description')} />
       </Field>
 
       <div className="grid gap-2">
@@ -229,7 +243,7 @@ function WorkForm({
                 htmlFor={`${prefix}-q-${index}`}
                 error={errors.parts?.[index]?.quantity?.message}
               >
-                <Input id={`${prefix}-q-${index}`} inputMode="decimal" {...form.register(`parts.${index}.quantity`)} />
+                <Input id={`${prefix}-q-${index}`} inputMode="decimal" maxLength={13} allow={ALLOW.decimal} {...form.register(`parts.${index}.quantity`)} />
               </Field>
               <Button type="button" variant="ghost" className="sm:mt-6" aria-label="Quitar repuesto" onClick={() => parts.remove(index)}>
                 <Trash2 />

@@ -430,3 +430,30 @@ Registro de decisiones tomadas durante la implementación. Cada una puede revisa
   (informes cuyo periodo se superpone con el rango) y por texto en el asunto o el contenido.
 - Los informes ya enviados conservan su contenido: la migración les da el asunto «Informe de
   mantenimiento» y filtros vacíos.
+
+## Validación de formularios y contrato de errores (2026-12-12)
+
+- **Errores 422 en español y por campo.** El backend traduce los errores de Pydantic (`core/errors.py`,
+  `validation_details`): el mensaje dice qué campo y por qué («Revise «mobile phone»: tiene un formato no
+  válido.») y `details[].field` trae el nombre del campo. Nunca repite el valor recibido (puede ser una
+  contraseña). Una excepción no controlada responde 500 con `error_interno` en el mismo formato JSON y el
+  detalle queda solo en el registro del servidor.
+- **Errores del servidor junto al campo.** `applyFieldErrors` (`frontend/src/lib/api.ts`) marca en el
+  formulario los campos de un 422 y los de reglas de negocio con código conocido (p. ej. `ci_duplicado` →
+  CI, `duplicado` → código, `stock_insuficiente` → cantidad, `fecha_muy_antigua` → fecha) y enfoca el
+  primero; el aviso general sigue arriba. `errorMessage` da un mensaje por código HTTP (403, 404, 409, 429,
+  5xx, sin conexión, tiempo agotado) cuando la respuesta no trae el formato de error.
+- **Momento de la validación.** Todos los formularios con React Hook Form usan `mode: 'onTouched'`: el error
+  aparece al salir del campo (no con la primera letra) y luego se actualiza mientras se escribe.
+- **Caracteres permitidos al escribir.** El `Input` del proyecto admite `allow` (un carácter por expresión,
+  conjuntos en `ALLOW` de `lib/validation.ts`): celular, CI y años solo dígitos; nombres solo las letras que
+  acepta `NAME_PATTERN`; códigos solo `[A-Za-z0-9_.-]`; cantidades dígitos y coma o punto; coordenadas
+  además el signo. Se limpia también lo pegado. Los campos llevan `maxLength` igual al del backend. La
+  validación del formulario y la del servidor siguen siendo las que mandan.
+- **Cantidades con coma decimal.** Inventario y mantenimiento aceptan «2,5» (como el resto del sistema) con los
+  límites de la columna (hasta 9 cifras y 3 decimales; montos 8 y 4) y envían punto a la API.
+- **Límites que evitaban errores 500.** Capacidad del tanque ≤ 10 000 000 L, altura ≤ 10 000 cm y área del
+  invernadero ≤ 100 000 m² (antes desbordaban la columna NUMERIC); el stock de un repuesto no puede superar
+  999 999 999,999 (`stock_excedido`). Además: descripciones de ubicación, dispositivo y repuesto ≤ 500
+  caracteres, lote IoT ≤ 500 lecturas (el firmware envía 50) y ≤ 50 repuestos por mantenimiento.
+- **Wi-Fi en la primera instalación:** nombre de red ≤ 32 caracteres y contraseña vacía o de 8 a 63 (WPA2).

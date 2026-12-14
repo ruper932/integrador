@@ -23,15 +23,17 @@ import {
   refreshStations,
   useFogCollectors,
   useStationSummary, useLocations, useSensors, useSensorTypes, useTanks } from '@/features/devices/api'
-import { api } from '@/lib/api'
+import { api, applyFieldErrors } from '@/lib/api'
 import { formatDateTime, relativeTime } from '@/lib/format'
-import { code, name, numberOrNull, optionalNumber } from '@/lib/validation'
+import { ALLOW, code, name, numberOrNull, optionalNumber } from '@/lib/validation'
 import type { Device, DeviceStatusItem, DeviceWithKey, FogCollector, Sensor, SensorType, Tank } from '@/types/api'
 import { HardwareDiagramButton } from '@/features/firmware/HardwareDiagramButton'
 
 const LIST_FILTERS = ['device_status', 'connection', 'fog_collector_id']
 
 const optionalId = (v: string) => (v === '' ? null : Number(v))
+// Un código repetido lo rechaza el servidor con `duplicado`: el error va al campo «código».
+const BY_CODE = { duplicado: 'code' }
 const VOLUME = 'volumen_captado'
 const TANK_LEVEL = 'nivel_almacenamiento'
 
@@ -47,6 +49,7 @@ function FogCollectorForm({ onDone }: { onDone: () => void }) {
   const qc = useQueryClient()
   const locations = useLocations()
   const form = useForm<FogValues>({
+    mode: 'onTouched',
     resolver: zodResolver(fogSchema),
     defaultValues: { code: '', name: '', location_id: '', mesh_area_m2: '' },
   })
@@ -62,15 +65,16 @@ function FogCollectorForm({ onDone }: { onDone: () => void }) {
       qc.invalidateQueries({ queryKey: ['fog-collectors'] })
       onDone()
     },
+    onError: (e) => applyFieldErrors(e, form.setError, ['code', 'name', 'location_id', 'mesh_area_m2'], BY_CODE),
   })
   const { errors } = form.formState
   return (
     <form onSubmit={form.handleSubmit((v) => create.mutate(v))} className="grid gap-3 sm:grid-cols-2 sm:items-start" noValidate>
       <Field label="Código" htmlFor="fc-code" error={errors.code?.message}>
-        <Input id="fc-code" {...form.register('code')} placeholder="AN-01" />
+        <Input id="fc-code" maxLength={40} allow={ALLOW.code} {...form.register('code')} placeholder="AN-01" />
       </Field>
       <Field label="Nombre" htmlFor="fc-name" error={errors.name?.message}>
-        <Input id="fc-name" {...form.register('name')} />
+        <Input id="fc-name" maxLength={120} {...form.register('name')} />
       </Field>
       <Field label="Ubicación" htmlFor="fc-loc">
         <NativeSelect id="fc-loc" {...form.register('location_id')}>
@@ -83,7 +87,7 @@ function FogCollectorForm({ onDone }: { onDone: () => void }) {
         </NativeSelect>
       </Field>
       <Field label="Área de malla (m²)" htmlFor="fc-area" error={errors.mesh_area_m2?.message}>
-        <Input id="fc-area" inputMode="decimal" {...form.register('mesh_area_m2')} />
+        <Input id="fc-area" inputMode="decimal" maxLength={9} allow={ALLOW.decimal} {...form.register('mesh_area_m2')} />
       </Field>
       <div className="col-span-full">
         <ErrorAlert error={create.error} />
@@ -106,6 +110,7 @@ function DeviceForm({ onCreated, onCancel }: { onCreated: (r: DeviceWithKey) => 
   const fogCollectors = useFogCollectors()
   const locations = useLocations()
   const form = useForm<DeviceValues>({
+    mode: 'onTouched',
     resolver: zodResolver(deviceSchema),
     defaultValues: { code: '', name: '', fog_collector_id: '', location_id: '' },
   })
@@ -124,15 +129,16 @@ function DeviceForm({ onCreated, onCancel }: { onCreated: (r: DeviceWithKey) => 
       form.reset()
       onCreated(r)
     },
+    onError: (e) => applyFieldErrors(e, form.setError, ['code', 'name', 'fog_collector_id', 'location_id'], BY_CODE),
   })
   const { errors } = form.formState
   return (
     <form onSubmit={form.handleSubmit((v) => create.mutate(v))} className="grid gap-3 sm:grid-cols-2 sm:items-start" noValidate>
       <Field label="Identificador (X-Device-Id)" htmlFor="d-code" error={errors.code?.message}>
-        <Input id="d-code" placeholder="esp32-01" {...form.register('code')} />
+        <Input id="d-code" placeholder="esp32-01" maxLength={40} allow={ALLOW.code} {...form.register('code')} />
       </Field>
       <Field label="Nombre" htmlFor="d-name" error={errors.name?.message}>
-        <Input id="d-name" {...form.register('name')} />
+        <Input id="d-name" maxLength={120} {...form.register('name')} />
       </Field>
       <Field label="Atrapanieblas" htmlFor="d-fc">
         <NativeSelect
@@ -220,6 +226,7 @@ function SensorFields({
   const fixedFc = device.fog_collector_id ? String(device.fog_collector_id) : null
   const typeCode = (id: string) => types.find((t) => String(t.id) === id)?.code
   const form = useForm<SensorValues>({
+    mode: 'onTouched',
     resolver: zodResolver(
       sensorSchema.superRefine((v, ctx) => {
         if (existingCodes.includes(v.code.trim())) {
@@ -252,6 +259,7 @@ function SensorFields({
       refreshStations(qc)
       onDone()
     },
+    onError: (e) => applyFieldErrors(e, form.setError, ['sensor_type_id', 'code', 'model', 'fog_collector_id', 'tank_id'], BY_CODE),
   })
   const { errors } = form.formState
   return (
@@ -267,10 +275,10 @@ function SensorFields({
         </NativeSelect>
       </Field>
       <Field label="Código en firmware" htmlFor="s-code" error={errors.code?.message}>
-        <Input id="s-code" placeholder="temp" {...form.register('code')} />
+        <Input id="s-code" placeholder="temp" maxLength={40} allow={ALLOW.code} {...form.register('code')} />
       </Field>
       <Field label="Modelo" htmlFor="s-model" error={errors.model?.message}>
-        <Input id="s-model" placeholder="SHT31" {...form.register('model')} />
+        <Input id="s-model" placeholder="SHT31" maxLength={80} {...form.register('model')} />
       </Field>
       <Field
         label="Atrapanieblas"

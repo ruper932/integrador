@@ -34,7 +34,7 @@ class CompatibilityOut(ORMModel):
 class ItemIn(BaseModel):
     code: str = Field(pattern=CODE_PATTERN)
     name: str = Field(min_length=2, max_length=150)
-    description: str | None = None
+    description: str | None = Field(default=None, max_length=500)
     category_id: int
     unit: str = Field(min_length=1, max_length=20, description="Unidad de medida: unidad, metro, rollo, litro…")
     min_stock: Decimal = Field(default=Decimal(0), ge=0, max_digits=12, decimal_places=3)
@@ -51,7 +51,7 @@ class ItemIn(BaseModel):
 class ItemUpdate(BaseModel):
     code: str | None = Field(default=None, pattern=CODE_PATTERN)
     name: str | None = Field(default=None, min_length=2, max_length=150)
-    description: str | None = None
+    description: str | None = Field(default=None, max_length=500)
     category_id: int | None = None
     unit: str | None = Field(default=None, min_length=1, max_length=20)
     min_stock: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=3)
@@ -125,7 +125,7 @@ class MaintenanceIn(BaseModel):
     maintenance_type: MaintenanceType
     description: str = Field(min_length=5, max_length=4000)
     final_status: FinalStatus
-    parts: list[UsedPartIn] = Field(default_factory=list)
+    parts: list[UsedPartIn] = Field(default_factory=list, max_length=50)
 
 
 class MaintenanceItemOut(ORMModel):

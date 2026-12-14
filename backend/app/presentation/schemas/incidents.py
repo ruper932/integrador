@@ -37,7 +37,7 @@ class IncidentFinishIn(BaseModel):
     maintenance_type: MaintenanceType
     description: WorkDescription
     final_status: FinalStatus
-    parts: list[UsedPartIn] = Field(default_factory=list)
+    parts: list[UsedPartIn] = Field(default_factory=list, max_length=50)
 
 
 class PersonOut(BaseModel):

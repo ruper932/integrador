@@ -24,7 +24,7 @@ Orientation = Literal["N", "NE", "E", "SE", "S", "SO", "O", "NO"]
 
 class LocationIn(BaseModel):
     name: str = Field(min_length=2, max_length=120)
-    description: str | None = None
+    description: str | None = Field(default=None, max_length=500)
     latitude: Decimal | None = Field(default=None, ge=-90, le=90)
     longitude: Decimal | None = Field(default=None, ge=-180, le=180)
     altitude_m: Decimal | None = Field(default=None, ge=-500, le=9000)
@@ -83,8 +83,8 @@ class TankIn(BaseModel):
     name: str = Field(min_length=2, max_length=120)
     location_id: int | None = None
     fog_collector_id: int | None = None
-    capacity_liters: Decimal | None = Field(default=None, gt=0)
-    height_cm: Decimal | None = Field(default=None, gt=0)
+    capacity_liters: Decimal | None = Field(default=None, gt=0, le=10_000_000)
+    height_cm: Decimal | None = Field(default=None, gt=0, le=10_000)
 
 
 class TankUpdate(BaseModel):
@@ -92,8 +92,8 @@ class TankUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=2, max_length=120)
     location_id: int | None = None
     fog_collector_id: int | None = None
-    capacity_liters: Decimal | None = Field(default=None, gt=0)
-    height_cm: Decimal | None = Field(default=None, gt=0)
+    capacity_liters: Decimal | None = Field(default=None, gt=0, le=10_000_000)
+    height_cm: Decimal | None = Field(default=None, gt=0, le=10_000)
     is_active: bool | None = None
 
 
@@ -112,7 +112,7 @@ class GreenhouseIn(BaseModel):
     code: str = Field(pattern=CODE_PATTERN)
     name: str = Field(min_length=2, max_length=120)
     location_id: int | None = None
-    area_m2: Decimal | None = Field(default=None, gt=0)
+    area_m2: Decimal | None = Field(default=None, gt=0, le=100_000)
     tank_id: int | None = None
 
 
@@ -120,7 +120,7 @@ class GreenhouseUpdate(BaseModel):
     code: str | None = Field(default=None, pattern=CODE_PATTERN)
     name: str | None = Field(default=None, min_length=2, max_length=120)
     location_id: int | None = None
-    area_m2: Decimal | None = Field(default=None, gt=0)
+    area_m2: Decimal | None = Field(default=None, gt=0, le=100_000)
     tank_id: int | None = None
     is_active: bool | None = None
 
@@ -141,14 +141,14 @@ class GreenhouseOut(ORMModel):
 class DeviceIn(BaseModel):
     code: str = Field(pattern=CODE_PATTERN, description="Identidad única del ESP32 (X-Device-Id).")
     name: str = Field(min_length=2, max_length=120)
-    description: str | None = None
+    description: str | None = Field(default=None, max_length=500)
     fog_collector_id: int | None = None
     location_id: int | None = None
 
 
 class DeviceUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=2, max_length=120)
-    description: str | None = None
+    description: str | None = Field(default=None, max_length=500)
     fog_collector_id: int | None = None
     location_id: int | None = None
     status: DeviceStatus | None = None
@@ -246,7 +246,8 @@ class BatchIn(BaseModel):
     batch_id: uuid.UUID
     sent_at: AwareDatetime | None = None
     firmware_version: str | None = Field(default=None, max_length=40)
-    readings: list[ReadingIn] = Field(min_length=1)
+    # El firmware envía hasta 50 por lote (BATCH_SIZE); el tope evita lotes desmedidos.
+    readings: list[ReadingIn] = Field(min_length=1, max_length=500)
 
 
 class ReadingResultOut(BaseModel):

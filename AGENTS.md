@@ -841,7 +841,8 @@ Las tablas existentes (cambios solo con Alembic). Las marcadas con * forman el m
 - Usar español para nombres de dominio, mensajes de usuario y documentación.
 - Usar inglés para identificadores técnicos cuando el proyecto ya lo establezca.
 - Mantener tipado estricto en TypeScript.
-- Usar Pydantic para validar entradas y salidas del backend.
+- Usar Pydantic para validar entradas y salidas del backend. Todo número que se guarde en una columna `NUMERIC` lleva un límite (`le`) que quepa en ella: un desborde es un error 500.
+- Formularios: `mode: 'onTouched'`, las mismas reglas y longitudes (`maxLength`) que el backend, `<Input allow={ALLOW…}>` para impedir caracteres no válidos al escribir y `applyFieldErrors` para mostrar junto al campo lo que rechace el servidor.
 - Usar servicios para lógica de negocio.
 - Usar repositorios para acceso a datos.
 - Evitar lógica de negocio en routers, componentes React o consultas SQL directas.

@@ -8,7 +8,7 @@ Estado del trabajo del proyecto. Se actualiza en cada cambio.
 - Las reglas del sistema están en [AGENTS.md](AGENTS.md); el porqué de cada decisión, en
   [docs/decisiones.md](docs/decisiones.md).
 
-Última actualización: 2026-12-09.
+Última actualización: 2026-12-12.
 
 # Pendiente
 
@@ -50,10 +50,12 @@ Estado del trabajo del proyecto. Se actualiza en cada cambio.
 ## Documentación e informe
 - [ ] Informe 5.4.3: describir el modelo `titicachi-0.2.0` con sus métricas y figuras (hoy describe la simulación). Detalle en [docs/normas_documentacion.md](docs/normas_documentacion.md#5-inconsistencias-detectadas-en-el-informe-2026-11-26).
 - [ ] Agregar Schemenauer y Cereceda (1994) a la bibliografía y NASA POWER a la webgrafía.
-- [ ] Aplicar la encuesta del Anexo 1 y completar la tabulación, las gráficas y su interpretación.
-- [ ] Completar la revisión del Sprint 5, agregar un Gantt al Anexo 2 y revisar las referencias no citadas.
+- [ ] Aplicar otra vez el cuestionario después de un periodo de uso (evaluación) y compararlo con la línea base del Anexo 2 (Wilcoxon); recalcular el alfa de Cronbach de D2 a D4.
+- [ ] Completar la revisión del Sprint 5, agregar un Gantt al Anexo 3 y revisar las referencias no citadas.
 - [ ] Quitar el contenido heredado que no corresponde al alcance: Anexo 3 (riego, actuadores, MCP), tabla de caja negra (2FA, invernaderos, riego, alertas, umbrales, tickets), 1.2.3 (MCP), 2.1/2.3/3.3.1 (BME680, caudalímetro, biblioteca) y los PERT del Anexo 2 que se salen del margen.
 - [ ] Diagramas: los casos de uso ya usan los roles `docente` y `director`; falta agregar los procesos del 2026-12-03 (informes de mantenimiento y actualización por Wi-Fi programada).
+- [ ] Anexo 4 (diccionario de datos): falta la tabla `maintenance_reports`; describe 43 tablas y la base tiene 44.
+- [ ] Informe: la Figura 39 y el marco teórico (1.8.1.1 BME280, 1.8.1.2 DHT11) todavía describen los sensores previstos; el prototipo usa un BMP280 y un DHT que responde en formato DHT22 (5.4.1.1). Al abrir el `.docx`, actualizar los campos para recalcular el índice general; el índice de tablas es estático y sus páginas de las Tablas 8, 37 y 38 son aproximadas.
 
 # Historial
 
@@ -580,3 +582,40 @@ Estado del trabajo del proyecto. Se actualiza en cada cambio.
 
 ### Diagramas del informe
 - [x] PERT-CPM de los 5 sprints (`pert_cpm_sprints.drawio`, `pert_cpm_informe.drawio`, generados con `generar_pert_cpm.py`) y diagramas de arquitectura (`arquitectura.drawio`). Los `.dot` por módulo se reemplazaron por los diagramas únicos de `datos_uml.drawio`. Índice en [docs/diagramas/README.md](docs/diagramas/README.md).
+
+## 2026-12-10
+
+### Informe: metodología y desarrollo del hardware
+- [x] 1.11.7 «Prototipado iterativo de hardware» (marco teórico, Sommerville, 2016) y 5.1.2 «Metodología de desarrollo del hardware» con la Tabla 8 (siete fases, del requisito de medición a la instalación en campo, con su sprint).
+- [x] 5.4.1 ampliada en 5.4.1.1 a 5.4.1.4: componentes reales (BMP280 adquirido como BME280, DHT en formato DHT22, JSN-SR04T previsto) en la Tabla 36; evolución del firmware del programa de prueba a la 0.3.8 (Tabla 37); pruebas en banco PH-01 a PH-08 (Tabla 38); trabajo pendiente de instalación y calibración en campo.
+- [x] Referencias a tablas renumeradas en el texto y en el índice de tablas (las anteriores 8–35 pasan a 9–36 y desde la 36, +3). Respaldo: `docs/Documentos/informe final - respaldo 2026-12-10.docx`.
+
+### Presentación de la defensa
+- [x] `docs/Documentos/Presentación defensa - taller de grado.pptx`: 18 diapositivas con el formato de UNIFRANZ, notas del orador y colores y fuente fijos en cada diapositiva para importarla en Canva.
+
+## 2026-12-12
+
+### Validación de formularios y pruebas de integración por módulo
+- [x] Transversal: errores 422 en español con el campo afectado, 500 en formato JSON (`error_interno`), mensajes por código HTTP en el frontend, errores del servidor mostrados junto a su campo (`applyFieldErrors`), validación al salir del campo (`mode: 'onTouched'`) y filtro de caracteres al escribir (`<Input allow>` con los conjuntos de `ALLOW`). Detalle en [docs/decisiones.md](docs/decisiones.md).
+- [x] Autenticación: límites del backend en usuario, contraseña y mensaje de recuperación; la política de contraseña reconoce letras con tilde o ñ como el backend; «contraseña actual incorrecta» se marca en su campo.
+- [x] Usuarios: celular, CI y año de egreso solo dígitos; nombres solo letras; longitudes máximas del backend; usuario, CI y correo duplicados y edad inválida se marcan en su campo; Enter en «Nueva institución» ya no envía el formulario del usuario. Respaldos: campos numéricos solo con dígitos.
+- [x] Infraestructura y dispositivos: códigos con los caracteres permitidos, coordenadas y áreas numéricas, código repetido marcado en el campo. Corregido un error 500: capacidad y altura del tanque y área del invernadero sin límite superior desbordaban la columna.
+- [x] Ingesta IoT: lote limitado a 500 lecturas; eliminado el uso obsoleto de `Result.tuples()`.
+- [x] Firmware: nombre de red Wi-Fi ≤ 32 caracteres y contraseña de 8 a 63 (o vacía) en la primera instalación.
+- [x] Inventario y mantenimiento: cantidades con coma decimal y los límites de la columna; stock que superaría el máximo → `stock_excedido` (antes 500); stock insuficiente y fecha de mantenimiento de más de 365 días marcados en su campo (la fecha también se valida en el formulario); hasta 50 repuestos por mantenimiento.
+- [x] Incidencias y reubicaciones: longitudes máximas en los campos y errores del servidor junto a su campo.
+- [x] Pruebas: `tests/test_errores_api.py` y `tests/test_integracion_modulos.py` (recuperación → primer acceso; permisos de rol aplicados en otro módulo; contrato del formulario de usuarios; infraestructura → estación → sensor; lote → historial y dashboard; mantenimiento → inventario → lecturas del sensor; incidencia → estado del sensor → informe al director; reportes con datos de otros módulos). Frontend: pruebas de `Input`, `api.ts`, recuperación, cambio de contraseña, usuarios, dispositivos, inventario, mantenimiento y primera instalación. 316 pruebas de backend y 121 de frontend en verde; ruff, `tsc` y oxlint sin errores.
+
+
+## 2026-12-14
+
+### Diagramas del informe: legibilidad y láminas de ploteo
+- [x] Casos de uso (Figuras 3 a 11) redibujados en `procesos.drawio`: actores humanos a la izquierda, «Revisión automática del sistema» a la derecha y líneas rectas (diagonales si hace falta, sin curvas ni codos de 90°).
+- [x] Informe: Anexo 3 (Tabla 50, cronograma) en página horizontal. Nuevo Anexo 7 «Diagrama de conexión y esquemático de la estación prototipo» (Figuras 61 y 62), generados con `docs/hardware/generar_esquematico.py` (esquemático IEC en draw.io y página 2 del PDF de hardware). Respaldo: `informe final - respaldo 2026-12-14 (antes del anexo de hardware).docx`.
+- [x] Informe, Anexo 2: resultados de línea base del cuestionario (11 personas, respuestas entregadas por el usuario): Tabla 49 completa, Figuras 47 a 52 con su interpretación, alfa de Cronbach (D1 0,94; D2 0,27; D3 0,63; D4 0,54) y respuestas a la pregunta abierta. Las figuras de los anexos 5 y 6 pasan a 53 a 60. Datos, cálculo y gráficos en `docs/encuesta/` (`python3 graficos.py`). Respaldo: `informe final - respaldo 2026-12-14 (antes de los resultados de la encuesta).docx`.
+- [x] Informe: anexos reordenados: Anexo 1 «Cuestionario de recopilación de información» (ficha técnica y formulario), Anexo 2 «Resultados de la encuesta» (procesamiento, tabulación y gráficas); los anteriores 2 a 5 pasan a 3 a 6. Respaldo: `informe final - respaldo 2026-12-14 (antes de separar el cuestionario).docx`.
+- [x] Informe: eliminada la sección 2.4 «Justificación legal» y sus cinco referencias (CPE, Leyes 070, 164 y 300, DS 1793); la justificación medioambiental pasa a ser la 2.4. Respaldo: `docs/Documentos/informe final - respaldo 2026-12-14 (antes de quitar justificación legal).docx`.
+- [x] Secuencia, colaboración, paquetes, componentes, actividades, despliegue, mapa navegacional, prototipo, Ishikawa y árbol con letra más grande (unos 7,5 a 10 pt en la hoja carta). Despliegue en vertical; colaboración y paquetes sin líneas diagonales. Nuevo `docs/diagramas/ajustar_letra.py`.
+- [x] Diagrama físico leído de la base de datos en funcionamiento (44 tablas, 76 claves foráneas); clases de alto y bajo nivel (42 clases) con notación UML y líneas trazadas con libavoid (`enrutar_libavoid.mjs`).
+- [x] Láminas para plotear las Figuras 29 y 30 (A1) y 31 (A0) con su pie APA: `docs/diagramas/ploteo/laminas_ploteo.pdf` (`generar_laminas_ploteo.py`).
+- [x] Informe: imágenes reemplazadas y agrandadas; Figuras 2 y 39 en página horizontal; nota de las Figuras 29 a 31 sobre la lámina; conteos corregidos (42 clases, 44 tablas). Respaldo: `docs/Documentos/informe final - respaldo 2026-12-14 (antes de diagramas).docx`.

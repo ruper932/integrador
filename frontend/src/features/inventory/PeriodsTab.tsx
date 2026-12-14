@@ -15,11 +15,13 @@ import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useHasPermission } from '@/features/auth/useAuth'
 import { api, downloadFile } from '@/lib/api'
+import { ALLOW } from '@/lib/validation'
 import { formatDate, formatNumber } from '@/lib/format'
 import { todayIso } from '@/lib/people'
 import type { InventoryPeriod, PeriodSummary } from '@/types/api'
 
-const QTY = /^\d+(\.\d{1,3})?$/
+// Igual que el backend (NUMERIC 12,3): hasta 9 cifras y 3 decimales, con coma o punto.
+const QTY = /^\d{1,9}([.,]\d{1,3})?$/
 
 function money(value: string | null): string {
   return value === null ? 'sin costo' : `Bs ${formatNumber(value, 2)}`
@@ -40,6 +42,7 @@ type PeriodValues = z.infer<typeof periodSchema>
 function PeriodForm({ onDone }: { onDone: () => void }) {
   const qc = useQueryClient()
   const form = useForm<PeriodValues>({
+    mode: 'onTouched',
     resolver: zodResolver(periodSchema),
     defaultValues: { name: '', start_date: '', end_date: '' },
   })
@@ -60,7 +63,7 @@ function PeriodForm({ onDone }: { onDone: () => void }) {
     >
       <div className="col-span-full">
         <Field label="Nombre del periodo" htmlFor="p-name" error={errors.name?.message}>
-          <Input id="p-name" placeholder="Octubre 2026 / Gestión 2026" {...form.register('name')} />
+          <Input id="p-name" placeholder="Octubre 2026 / Gestión 2026" maxLength={80} {...form.register('name')} />
         </Field>
       </div>
       <Field label="Desde" htmlFor="p-start" error={errors.start_date?.message}>
@@ -100,7 +103,7 @@ function PeriodDetail({ periodId, canManage }: { periodId: number; canManage: bo
     mutationFn: () => {
       const counts = Object.entries(draft)
         .filter(([, v]) => v !== '')
-        .map(([itemId, v]) => ({ item_id: Number(itemId), counted_quantity: v }))
+        .map(([itemId, v]) => ({ item_id: Number(itemId), counted_quantity: v.replace(',', '.') }))
       return api.put(`/inventory/periods/${periodId}/counts`, { counts })
     },
     onSuccess: refresh,
@@ -215,6 +218,8 @@ function PeriodDetail({ periodId, canManage }: { periodId: number; canManage: bo
                         aria-label={`Cantidad contada de ${b.item.code}`}
                         className="ml-auto w-24 text-right"
                         inputMode="decimal"
+                        maxLength={13}
+                        allow={ALLOW.decimal}
                         value={value}
                         aria-invalid={value !== '' && !QTY.test(value)}
                         onChange={(e) => setDraft((d) => ({ ...d, [b.item.id]: e.target.value }))}

@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Plus, Trash2 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type KeyboardEvent } from 'react'
 import { useFieldArray, useForm } from 'react-hook-form'
 import { z } from 'zod'
 
@@ -21,15 +21,20 @@ import {
   useRoles,
 } from '@/features/admin/catalogs'
 import { ME_KEY, useHasPermission } from '@/features/auth/useAuth'
-import { api } from '@/lib/api'
+import { api, applyFieldErrors } from '@/lib/api'
 import { ageOn, birthDateError, earliestGraduationYear, latestAdultBirthDate, MIN_AGE } from '@/lib/people'
+import { ALLOW } from '@/lib/validation'
 import type { AcademicLevel, CiDepartment, DegreeInput, ProfileInput, Role, User, UserWithTemporaryPassword } from '@/types/api'
 
 // Las reglas definitivas se validan en el backend; aquí se orienta al usuario mientras escribe.
 // Vacío (apellido opcional) o con al menos una letra, igual que la API: «--» no es un nombre.
 const NAME = /^(?:[A-Za-zÁÉÍÓÚÜÑáéíóúüñ' .-]*[A-Za-zÁÉÍÓÚÜÑáéíóúüñ][A-Za-zÁÉÍÓÚÜÑáéíóúüñ' .-]*)?$/
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
-const optionalEmail = z.string().trim().refine((v) => v === '' || EMAIL.test(v), 'Correo no válido')
+const optionalEmail = z
+  .string()
+  .trim()
+  .max(120, 'Máximo 120 caracteres')
+  .refine((v) => v === '' || EMAIL.test(v), 'Correo no válido (ej.: nombre@dominio.bo)')
 const currentYear = new Date().getFullYear()
 
 function makeSchema(levels: AcademicLevel[]) {
@@ -38,22 +43,22 @@ function makeSchema(levels: AcademicLevel[]) {
   .object({
     username: z.string().regex(/^[a-zA-Z0-9_.-]{3,64}$/, '3–64 caracteres: letras, números, punto, guion'),
     role_ids: z.array(z.number()).min(1, 'Asigne al menos un rol'),
-    first_names: z.string().trim().min(2, 'Ingrese los nombres').regex(NAME, 'Solo letras'),
-    paternal_surname: z.string().trim().regex(NAME, 'Solo letras'),
-    maternal_surname: z.string().trim().regex(NAME, 'Solo letras'),
-    ci_number: z.string().trim().regex(/^\d{4,10}$/, 'Solo números (4 a 10 dígitos)'),
+    first_names: z.string().trim().min(2, 'Ingrese los nombres (mínimo 2 letras)').max(100, 'Máximo 100 caracteres').regex(NAME, 'Solo letras'),
+    paternal_surname: z.string().trim().max(60, 'Máximo 60 caracteres').regex(NAME, 'Solo letras'),
+    maternal_surname: z.string().trim().max(60, 'Máximo 60 caracteres').regex(NAME, 'Solo letras'),
+    ci_number: z.string().trim().regex(/^\d{4,10}$/, 'Ingrese el CI: solo números, de 4 a 10 dígitos'),
     ci_complement: z.string().trim().regex(/^[0-9A-Za-z]{0,2}$/, 'Máximo 2 caracteres (p. ej. 1A)'),
     ci_issued_in: z.string(),
     institutional_email: optionalEmail,
     personal_email: optionalEmail,
-    mobile_phone: z.string().trim().regex(/^[67]\d{7}$/, '8 dígitos, inicia en 6 o 7'),
+    mobile_phone: z.string().trim().regex(/^[67]\d{7}$/, 'Ingrese un celular de 8 dígitos que empiece con 6 o 7'),
     birth_date: z.string(),
-    address: z.string().trim().max(255),
+    address: z.string().trim().max(255, 'Máximo 255 caracteres'),
     position_id: z.string(),
     degrees: z.array(
       z.object({
         academic_level_id: z.string().min(1, 'Seleccione el nivel'),
-        title: z.string().trim().min(3, 'Indique el título'),
+        title: z.string().trim().min(3, 'Indique el título (mínimo 3 caracteres)').max(200, 'Máximo 200 caracteres'),
         institution_id: z.string().min(1, 'Seleccione la institución'),
         graduation_year: z
           .string()
@@ -89,6 +94,21 @@ function makeSchema(levels: AcademicLevel[]) {
 type FormValues = z.infer<ReturnType<typeof makeSchema>>
 
 const orNull = (v: string) => (v.trim() === '' ? null : v.trim())
+
+// Campos que el servidor puede rechazar (mismos nombres que la API) y reglas de negocio que apuntan a uno.
+const SERVER_FIELDS = [
+  'username', 'role_ids', 'first_names', 'paternal_surname', 'maternal_surname', 'ci_number', 'ci_complement',
+  'ci_issued_in', 'institutional_email', 'personal_email', 'mobile_phone', 'birth_date', 'address', 'position_id',
+] as const
+const FIELD_BY_CODE = {
+  usuario_duplicado: 'username',
+  ci_duplicado: 'ci_number',
+  correo_duplicado: 'institutional_email',
+  menor_de_edad: 'birth_date',
+  fecha_nacimiento_invalida: 'birth_date',
+  apellido_requerido: 'paternal_surname',
+  rol_requerido: 'role_ids',
+}
 
 function toPayload(v: FormValues): { profile: ProfileInput; degrees: DegreeInput[] } {
   return {
@@ -165,7 +185,8 @@ function InstitutionQuickAdd({ onCreated }: { onCreated: (id: number) => void })
   const [city, setCity] = useState('')
   const create = useMutation({
     mutationFn: async () =>
-      (await api.post<{ id: number }>('/catalogs/institutions', { name, institution_type: type, city: city || null })).data,
+      (await api.post<{ id: number }>('/catalogs/institutions', { name: name.trim(), institution_type: type, city: city.trim() || null }))
+        .data,
     onSuccess: async (created) => {
       await qc.invalidateQueries({ queryKey: ['catalogs', 'institutions'] })
       setName('')
@@ -173,10 +194,21 @@ function InstitutionQuickAdd({ onCreated }: { onCreated: (id: number) => void })
       onCreated(created.id)
     },
   })
+  const canCreate = name.trim().length >= 3 && !create.isPending
+  // Está dentro del formulario del usuario: Enter agrega la institución en lugar de enviar todo el formulario.
+  const onEnter = (e: KeyboardEvent) => {
+    if (e.key !== 'Enter') return
+    e.preventDefault()
+    if (canCreate) create.mutate()
+  }
   return (
     <div className="bg-muted/40 grid gap-2 rounded-lg p-3 sm:grid-cols-[1fr_14rem_10rem_auto] sm:items-end">
-      <Field label="Nueva institución" htmlFor="inst-name">
-        <Input id="inst-name" value={name} onChange={(e) => setName(e.target.value)} />
+      <Field
+        label="Nueva institución"
+        htmlFor="inst-name"
+        error={name !== '' && name.trim().length < 3 ? 'Mínimo 3 caracteres' : undefined}
+      >
+        <Input id="inst-name" maxLength={200} value={name} onKeyDown={onEnter} onChange={(e) => setName(e.target.value)} />
       </Field>
       <Field label="Tipo" htmlFor="inst-type">
         <NativeSelect id="inst-type" value={type} onChange={(e) => setType(e.target.value)}>
@@ -188,10 +220,10 @@ function InstitutionQuickAdd({ onCreated }: { onCreated: (id: number) => void })
         </NativeSelect>
       </Field>
       <Field label="Ciudad" htmlFor="inst-city">
-        <Input id="inst-city" value={city} onChange={(e) => setCity(e.target.value)} />
+        <Input id="inst-city" maxLength={80} value={city} onKeyDown={onEnter} onChange={(e) => setCity(e.target.value)} />
       </Field>
-      <Button type="button" variant="outline" disabled={name.trim().length < 3 || create.isPending} onClick={() => create.mutate()}>
-        Agregar
+      <Button type="button" variant="outline" disabled={!canCreate} onClick={() => create.mutate()}>
+        {create.isPending ? 'Agregando…' : 'Agregar'}
       </Button>
       <div className="sm:col-span-4">
         <ErrorAlert error={create.error} />
@@ -228,7 +260,7 @@ function UserFormFields({ user, mode = 'admin', onDone }: UserFormProps) {
   const [addingInstitutionFor, setAddingInstitutionFor] = useState<number | null>(null)
   const editing = Boolean(user)
   const schema = useMemo(() => makeSchema(levels.data ?? []), [levels.data])
-  const form = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: defaults(user) })
+  const form = useForm<FormValues>({ mode: 'onTouched', resolver: zodResolver(schema), defaultValues: defaults(user) })
   const degrees = useFieldArray({ control: form.control, name: 'degrees' })
   const birthDate = form.watch('birth_date')
   const validBirth = birthDateError(birthDate) === null
@@ -251,6 +283,7 @@ function UserFormFields({ user, mode = 'admin', onDone }: UserFormProps) {
       await qc.invalidateQueries({ queryKey: isSelf ? ME_KEY : ['users'] })
       onDone(result)
     },
+    onError: (error) => applyFieldErrors(error, form.setError, SERVER_FIELDS, FIELD_BY_CODE),
   })
   const { errors } = form.formState
   const reg = form.register
@@ -262,7 +295,7 @@ function UserFormFields({ user, mode = 'admin', onDone }: UserFormProps) {
         <h3 className="font-medium">Cuenta</h3>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Usuario" htmlFor="u-username" error={errors.username?.message}>
-            <Input id="u-username" autoComplete="off" disabled={editing} {...reg('username')} />
+            <Input id="u-username" autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={64} allow={ALLOW.code} disabled={editing} {...reg('username')} />
           </Field>
         </div>
         <div className="grid gap-1.5">
@@ -281,21 +314,21 @@ function UserFormFields({ user, mode = 'admin', onDone }: UserFormProps) {
         <h3 className="font-medium">Datos personales</h3>
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Nombres" htmlFor="u-first" error={errors.first_names?.message}>
-            <Input id="u-first" {...reg('first_names')} />
+            <Input id="u-first" maxLength={100} allow={ALLOW.personName} {...reg('first_names')} />
           </Field>
           <Field label="Apellido paterno" htmlFor="u-pat" error={errors.paternal_surname?.message}>
-            <Input id="u-pat" {...reg('paternal_surname')} />
+            <Input id="u-pat" maxLength={60} allow={ALLOW.personName} {...reg('paternal_surname')} />
           </Field>
           <Field label="Apellido materno" htmlFor="u-mat" error={errors.maternal_surname?.message}>
-            <Input id="u-mat" {...reg('maternal_surname')} />
+            <Input id="u-mat" maxLength={60} allow={ALLOW.personName} {...reg('maternal_surname')} />
           </Field>
         </div>
         <div className="grid gap-3 sm:grid-cols-[1fr_8rem_12rem]">
           <Field label="Cédula de identidad (CI)" htmlFor="u-ci" error={errors.ci_number?.message}>
-            <Input id="u-ci" inputMode="numeric" {...reg('ci_number')} />
+            <Input id="u-ci" inputMode="numeric" maxLength={10} allow={ALLOW.digits} {...reg('ci_number')} />
           </Field>
           <Field label="Complemento" htmlFor="u-cic" error={errors.ci_complement?.message} hint="Si tiene (p. ej. 1A)">
-            <Input id="u-cic" maxLength={2} {...reg('ci_complement')} />
+            <Input id="u-cic" maxLength={2} allow={ALLOW.alphanumeric} autoCapitalize="characters" {...reg('ci_complement')} />
           </Field>
           <Field label="Expedido en" htmlFor="u-cie">
             <NativeSelect id="u-cie" {...reg('ci_issued_in')}>
@@ -310,13 +343,13 @@ function UserFormFields({ user, mode = 'admin', onDone }: UserFormProps) {
         </div>
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Correo institucional" htmlFor="u-mail1" error={errors.institutional_email?.message}>
-            <Input id="u-mail1" type="email" {...reg('institutional_email')} />
+            <Input id="u-mail1" type="email" maxLength={120} {...reg('institutional_email')} />
           </Field>
           <Field label="Correo personal" htmlFor="u-mail2" error={errors.personal_email?.message}>
-            <Input id="u-mail2" type="email" {...reg('personal_email')} />
+            <Input id="u-mail2" type="email" maxLength={120} {...reg('personal_email')} />
           </Field>
           <Field label="Número de celular" htmlFor="u-cel" error={errors.mobile_phone?.message}>
-            <Input id="u-cel" inputMode="tel" maxLength={8} placeholder="7xxxxxxx" {...reg('mobile_phone')} />
+            <Input id="u-cel" inputMode="numeric" autoComplete="tel-national" maxLength={8} allow={ALLOW.digits} placeholder="7xxxxxxx" {...reg('mobile_phone')} />
           </Field>
         </div>
         <div className="grid gap-3 sm:grid-cols-[14rem_1fr]">
@@ -329,7 +362,7 @@ function UserFormFields({ user, mode = 'admin', onDone }: UserFormProps) {
             <Input id="u-birth" type="date" min="1900-01-01" max={latestAdultBirthDate()} {...reg('birth_date')} />
           </Field>
           <Field label="Dirección" htmlFor="u-addr" error={errors.address?.message}>
-            <Textarea id="u-addr" rows={2} placeholder="Comunidad, zona, calle y número" {...reg('address')} />
+            <Textarea id="u-addr" rows={2} maxLength={255} placeholder="Comunidad, zona, calle y número" {...reg('address')} />
           </Field>
         </div>
       </section>
@@ -388,6 +421,7 @@ function UserFormFields({ user, mode = 'admin', onDone }: UserFormProps) {
                   <Input
                     id={`d-title-${index}`}
                     placeholder="Ej.: Licenciatura en Ciencias de la Educación"
+                    maxLength={200}
                     {...reg(`degrees.${index}.title`)}
                   />
                 </Field>
@@ -397,7 +431,7 @@ function UserFormFields({ user, mode = 'admin', onDone }: UserFormProps) {
                   error={e?.graduation_year?.message}
                   hint={earliest ? `Desde ${earliest}` : undefined}
                 >
-                  <Input id={`d-year-${index}`} inputMode="numeric" maxLength={4} {...reg(`degrees.${index}.graduation_year`)} />
+                  <Input id={`d-year-${index}`} inputMode="numeric" maxLength={4} allow={ALLOW.digits} {...reg(`degrees.${index}.graduation_year`)} />
                 </Field>
                 <Button type="button" variant="ghost" className="sm:mt-6" aria-label="Quitar título" onClick={() => degrees.remove(index)}>
                   <Trash2 />
@@ -442,9 +476,9 @@ function UserFormFields({ user, mode = 'admin', onDone }: UserFormProps) {
       <ErrorAlert error={save.error} />
       <div className="flex gap-2">
         <Button type="submit" disabled={save.isPending}>
-          {editing || isSelf ? 'Guardar cambios' : 'Crear usuario'}
+          {save.isPending ? 'Guardando…' : editing || isSelf ? 'Guardar cambios' : 'Crear usuario'}
         </Button>
-        <Button type="button" variant="ghost" onClick={() => onDone(null)}>
+        <Button type="button" variant="ghost" disabled={save.isPending} onClick={() => onDone(null)}>
           Cancelar
         </Button>
       </div>

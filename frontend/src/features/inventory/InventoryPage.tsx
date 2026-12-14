@@ -18,30 +18,30 @@ import { PeriodsTab } from '@/features/inventory/PeriodsTab'
 import { FilterToolbar } from '@/features/reports/FilterToolbar'
 import { listParams } from '@/features/reports/params'
 import type { FilterValues } from '@/features/reports/ReportFilterField'
-import { api } from '@/lib/api'
+import { api, applyFieldErrors } from '@/lib/api'
 import { formatDateTime, formatNumber } from '@/lib/format'
-import { code, name } from '@/lib/validation'
+import { ALLOW, code, money, name, quantity, toApiNumber } from '@/lib/validation'
 import type { InventoryCategory, InventoryItem, InventoryMovement, Page } from '@/types/api'
 
-const decimal = z.string().regex(/^\d+(\.\d{1,3})?$/, 'Número con hasta 3 decimales')
 
 const itemSchema = z.object({
   code: code,
   name: name(150),
   category_id: z.string().min(1, 'Seleccione una categoría'),
   unit: z.string().trim().min(1, 'Indique la unidad').max(20, 'Máximo 20 caracteres'),
-  min_stock: decimal,
-  initial_stock: decimal,
-  initial_unit_cost: z.string().regex(/^(\d+(\.\d{1,4})?)?$/, 'Monto en Bs, hasta 4 decimales'),
+  min_stock: quantity,
+  initial_stock: quantity,
+  initial_unit_cost: money,
   storage_location: z.string().trim().max(120, 'Máximo 120 caracteres').optional(),
 })
 type ItemValues = z.infer<typeof itemSchema>
+const ITEM_FIELDS = ['code', 'name', 'category_id', 'unit', 'min_stock', 'initial_stock', 'initial_unit_cost', 'storage_location'] as const
 
 const movementSchema = z.object({
   movement_type: z.enum(['entrada', 'salida']),
-  quantity: decimal.refine((v) => Number(v) > 0, 'Debe ser mayor que cero'),
-  reason: z.string().trim().min(3, 'Indique el motivo').max(255, 'Máximo 255 caracteres'),
-  unit_cost: z.string().regex(/^(\d+(\.\d{1,4})?)?$/, 'Monto en Bs, hasta 4 decimales'),
+  quantity: quantity.refine((v) => Number(toApiNumber(v)) > 0, 'Debe ser mayor que cero'),
+  reason: z.string().trim().min(3, 'Indique el motivo (mínimo 3 caracteres)').max(255, 'Máximo 255 caracteres'),
+  unit_cost: money,
 })
 type MovementValues = z.infer<typeof movementSchema>
 
@@ -56,6 +56,7 @@ function ItemForm({ onDone }: { onDone: () => void }) {
   const qc = useQueryClient()
   const categories = useCategories()
   const form = useForm<ItemValues>({
+    mode: 'onTouched',
     resolver: zodResolver(itemSchema),
     defaultValues: {
       code: '',
@@ -72,22 +73,25 @@ function ItemForm({ onDone }: { onDone: () => void }) {
       api.post('/inventory/items', {
         ...v,
         category_id: Number(v.category_id),
+        min_stock: toApiNumber(v.min_stock),
+        initial_stock: toApiNumber(v.initial_stock),
         storage_location: v.storage_location || null,
-        initial_unit_cost: v.initial_unit_cost || null,
+        initial_unit_cost: v.initial_unit_cost ? toApiNumber(v.initial_unit_cost) : null,
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['inventory'] })
       onDone()
     },
+    onError: (e) => applyFieldErrors(e, form.setError, ITEM_FIELDS, { duplicado: 'code' }),
   })
   const { errors } = form.formState
   return (
     <form onSubmit={form.handleSubmit((v) => create.mutate(v))} className="grid gap-3 sm:grid-cols-2 sm:items-start" noValidate>
       <Field label="Código" htmlFor="i-code" error={errors.code?.message}>
-        <Input id="i-code" {...form.register('code')} />
+        <Input id="i-code" maxLength={40} allow={ALLOW.code} {...form.register('code')} />
       </Field>
       <Field label="Nombre" htmlFor="i-name" error={errors.name?.message}>
-        <Input id="i-name" {...form.register('name')} />
+        <Input id="i-name" maxLength={150} {...form.register('name')} />
       </Field>
       <Field label="Categoría" htmlFor="i-cat" error={errors.category_id?.message}>
         <NativeSelect id="i-cat" {...form.register('category_id')}>
@@ -100,19 +104,19 @@ function ItemForm({ onDone }: { onDone: () => void }) {
         </NativeSelect>
       </Field>
       <Field label="Unidad de medida" htmlFor="i-unit" error={errors.unit?.message}>
-        <Input id="i-unit" {...form.register('unit')} />
+        <Input id="i-unit" maxLength={20} {...form.register('unit')} />
       </Field>
       <Field label="Stock inicial" htmlFor="i-initial" error={errors.initial_stock?.message}>
-        <Input id="i-initial" inputMode="decimal" {...form.register('initial_stock')} />
+        <Input id="i-initial" inputMode="decimal" maxLength={13} allow={ALLOW.decimal} {...form.register('initial_stock')} />
       </Field>
       <Field label="Stock mínimo" htmlFor="i-min" error={errors.min_stock?.message}>
-        <Input id="i-min" inputMode="decimal" {...form.register('min_stock')} />
+        <Input id="i-min" inputMode="decimal" maxLength={13} allow={ALLOW.decimal} {...form.register('min_stock')} />
       </Field>
       <Field label="Costo unitario inicial (Bs)" htmlFor="i-cost" error={errors.initial_unit_cost?.message} hint="Para valorizar el inventario">
-        <Input id="i-cost" inputMode="decimal" {...form.register('initial_unit_cost')} />
+        <Input id="i-cost" inputMode="decimal" maxLength={13} allow={ALLOW.decimal} {...form.register('initial_unit_cost')} />
       </Field>
-      <Field label="Ubicación en almacén" htmlFor="i-loc">
-        <Input id="i-loc" {...form.register('storage_location')} />
+      <Field label="Ubicación en almacén" htmlFor="i-loc" error={errors.storage_location?.message}>
+        <Input id="i-loc" maxLength={120} {...form.register('storage_location')} />
       </Field>
       <div className="col-span-full">
         <ErrorAlert error={create.error} />
@@ -129,9 +133,10 @@ function ItemDetail({ item, canManage, onClose }: { item: InventoryItem; canMana
     queryFn: async () => (await api.get<Page<InventoryMovement>>(`/inventory/items/${item.id}/movements`)).data,
   })
   const form = useForm<MovementValues>({
+    mode: 'onTouched',
     // Una salida depende del stock disponible del repuesto.
     resolver: zodResolver(
-      movementSchema.refine((v) => v.movement_type !== 'salida' || Number(v.quantity) <= Number(item.current_stock), {
+      movementSchema.refine((v) => v.movement_type !== 'salida' || Number(toApiNumber(v.quantity)) <= Number(item.current_stock), {
         message: `No puede superar el stock disponible (${formatNumber(item.current_stock, 3)} ${item.unit})`,
         path: ['quantity'],
       }),
@@ -143,12 +148,19 @@ function ItemDetail({ item, canManage, onClose }: { item: InventoryItem; canMana
     mutationFn: (v: MovementValues) =>
       api.post(`/inventory/items/${item.id}/movements`, {
         ...v,
-        unit_cost: v.movement_type === 'entrada' && v.unit_cost ? v.unit_cost : null,
+        quantity: toApiNumber(v.quantity),
+        unit_cost: v.movement_type === 'entrada' && v.unit_cost ? toApiNumber(v.unit_cost) : null,
       }),
     onSuccess: () => {
       form.reset({ movement_type: 'entrada', quantity: '', reason: '', unit_cost: '' })
       qc.invalidateQueries({ queryKey: ['inventory'] })
     },
+    // Si otro usuario movió el stock entretanto, el servidor lo rechaza y el aviso queda en «Cantidad».
+    onError: (e) =>
+      applyFieldErrors(e, form.setError, ['quantity', 'reason', 'unit_cost'], {
+        stock_insuficiente: 'quantity',
+        stock_excedido: 'quantity',
+      }),
   })
   const { errors } = form.formState
 
@@ -178,14 +190,14 @@ function ItemDetail({ item, canManage, onClose }: { item: InventoryItem; canMana
               </NativeSelect>
             </Field>
             <Field label={`Cantidad (${item.unit})`} htmlFor="m-qty" error={errors.quantity?.message}>
-              <Input id="m-qty" inputMode="decimal" {...form.register('quantity')} />
+              <Input id="m-qty" inputMode="decimal" maxLength={13} allow={ALLOW.decimal} {...form.register('quantity')} />
             </Field>
             <Field label="Motivo" htmlFor="m-reason" error={errors.reason?.message}>
-              <Input id="m-reason" placeholder="Compra, donación, préstamo…" {...form.register('reason')} />
+              <Input id="m-reason" placeholder="Compra, donación, préstamo…" maxLength={255} {...form.register('reason')} />
             </Field>
             {isEntry && (
               <Field label="Costo unitario (Bs)" htmlFor="m-cost" error={errors.unit_cost?.message} hint="Opcional; necesario para valorizar">
-                <Input id="m-cost" inputMode="decimal" {...form.register('unit_cost')} />
+                <Input id="m-cost" inputMode="decimal" maxLength={13} allow={ALLOW.decimal} {...form.register('unit_cost')} />
               </Field>
             )}
             <div className="col-span-full">

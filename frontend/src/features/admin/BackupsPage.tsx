@@ -13,6 +13,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { api } from '@/lib/api'
 import { everyText, formErrors, type FormState } from '@/features/admin/backupRules'
 import { formatBytes, formatDateTime, relativeTime } from '@/lib/format'
+import { ALLOW } from '@/lib/validation'
 import type { BackupPolicy, BackupsOverview } from '@/types/api'
 
 const KEY = ['admin', 'backups']
@@ -65,13 +66,13 @@ function PolicySettings({ policy, onClose }: { policy: BackupPolicy; onClose: ()
         }}
       >
         <Field label="Respaldar cada (horas)" htmlFor={id('interval')} error={errors.interval_hours} hint="24 = una vez al día">
-          <Input id={id('interval')} type="number" min={1} max={720} value={form.interval_hours} onChange={(e) => set('interval_hours', e.target.value)} />
+          <Input id={id('interval')} inputMode="numeric" maxLength={3} allow={ALLOW.digits} value={form.interval_hours} onChange={(e) => set('interval_hours', e.target.value)} />
         </Field>
         <Field label="Comprimir después de (días)" htmlFor={id('compress')} error={errors.compress_after_days} hint="Los recientes quedan sin comprimir">
-          <Input id={id('compress')} type="number" min={1} max={365} value={form.compress_after_days} onChange={(e) => set('compress_after_days', e.target.value)} />
+          <Input id={id('compress')} inputMode="numeric" maxLength={3} allow={ALLOW.digits} value={form.compress_after_days} onChange={(e) => set('compress_after_days', e.target.value)} />
         </Field>
         <Field label="Eliminar después de (días)" htmlFor={id('retention')} error={errors.retention_days} hint="Vacío: conservar siempre">
-          <Input id={id('retention')} type="number" min={2} max={3650} value={form.retention_days} placeholder="Conservar siempre" onChange={(e) => set('retention_days', e.target.value)} />
+          <Input id={id('retention')} inputMode="numeric" maxLength={4} allow={ALLOW.digits} value={form.retention_days} placeholder="Conservar siempre" onChange={(e) => set('retention_days', e.target.value)} />
         </Field>
         <label htmlFor={id('enabled')} className="flex items-center gap-2 self-center text-sm">
           <Checkbox id={id('enabled')} checked={form.enabled} onCheckedChange={(c) => set('enabled', c === true)} />

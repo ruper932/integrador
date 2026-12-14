@@ -7,21 +7,21 @@ import { ErrorAlert, Field, Notice } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { PasswordInput } from '@/components/PasswordInput'
 import { ME_KEY } from '@/features/auth/useAuth'
-import { api } from '@/lib/api'
+import { api, errorCode } from '@/lib/api'
 
-// La política definitiva se valida en el backend; aquí se orienta al usuario.
+// La política definitiva se valida en el backend (rules/passwords.py); aquí se aplica la misma para orientar.
 export function changePasswordSchema(username: string) {
   return z
     .object({
-      current_password: z.string().min(1, 'Ingrese su contraseña actual'),
+      current_password: z.string().min(1, 'Ingrese su contraseña actual').max(128, 'Máximo 128 caracteres'),
       new_password: z
         .string()
         .min(10, 'Mínimo 10 caracteres')
         .max(128, 'Máximo 128 caracteres')
-        .regex(/[A-Za-z]/, 'Incluya al menos una letra')
+        .regex(/\p{L}/u, 'Incluya al menos una letra')
         .regex(/\d/, 'Incluya al menos un número')
         .refine((v) => !username || !v.toLowerCase().includes(username.toLowerCase()), 'No debe contener su usuario'),
-      confirm: z.string(),
+      confirm: z.string().min(1, 'Repita la nueva contraseña'),
     })
     .refine((v) => v.new_password === v.confirm, { message: 'Las contraseñas no coinciden', path: ['confirm'] })
     .refine((v) => v.new_password !== v.current_password, {
@@ -35,6 +35,7 @@ type FormValues = z.infer<ReturnType<typeof changePasswordSchema>>
 export function ChangePasswordForm({ username, onSuccess }: { username: string; onSuccess?: () => void }) {
   const queryClient = useQueryClient()
   const form = useForm<FormValues>({
+    mode: 'onTouched',
     resolver: zodResolver(changePasswordSchema(username)),
     defaultValues: { current_password: '', new_password: '', confirm: '' },
   })
@@ -45,6 +46,12 @@ export function ChangePasswordForm({ username, onSuccess }: { username: string; 
       form.reset()
       await queryClient.invalidateQueries({ queryKey: ME_KEY })
       onSuccess?.()
+    },
+    onError: (error) => {
+      // El servidor es quien conoce la contraseña actual: su rechazo se muestra en ese campo.
+      if (errorCode(error) === 'contrasena_actual_incorrecta') {
+        form.setError('current_password', { type: 'server', message: 'La contraseña actual no es correcta' }, { shouldFocus: true })
+      }
     },
   })
   const { errors } = form.formState
@@ -58,6 +65,7 @@ export function ChangePasswordForm({ username, onSuccess }: { username: string; 
       <Field label="Contraseña actual" htmlFor="current_password" error={errors.current_password?.message}>
         <PasswordInput id="current_password"
           autoComplete="current-password"
+          maxLength={128}
           {...form.register('current_password')}
         />
       </Field>
@@ -67,14 +75,14 @@ export function ChangePasswordForm({ username, onSuccess }: { username: string; 
         error={errors.new_password?.message}
         hint="Mínimo 10 caracteres, con letras y números, sin incluir su usuario."
       >
-        <PasswordInput id="new_password" autoComplete="new-password" {...form.register('new_password')} />
+        <PasswordInput id="new_password" autoComplete="new-password" maxLength={128} {...form.register('new_password')} />
       </Field>
       <Field label="Repita la nueva contraseña" htmlFor="confirm" error={errors.confirm?.message}>
-        <PasswordInput id="confirm" autoComplete="new-password" {...form.register('confirm')} />
+        <PasswordInput id="confirm" autoComplete="new-password" maxLength={128} {...form.register('confirm')} />
       </Field>
       <div>
         <Button type="submit" disabled={change.isPending}>
-          Cambiar contraseña
+          {change.isPending ? 'Guardando…' : 'Cambiar contraseña'}
         </Button>
       </div>
     </form>

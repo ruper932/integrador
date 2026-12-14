@@ -137,6 +137,7 @@ function RequestFields({
 }) {
   const qc = useQueryClient()
   const form = useForm<RequestValues>({
+    mode: 'onTouched',
     resolver: zodResolver(
       // La propuesta depende del atrapanieblas elegido: no puede ser su ubicación actual ni uno con solicitud en curso.
       requestSchema.superRefine((v, ctx) => {
@@ -213,6 +214,7 @@ function RequestFields({
         <Textarea
           id="rl-desc"
           rows={3}
+          maxLength={2000}
           placeholder="Qué ocurre con el espacio actual y desde cuándo (p. ej. se construirá un aula, el área se usará para cultivos)."
           {...form.register('description')}
         />
@@ -236,7 +238,7 @@ function RequestFields({
         </Field>
         {proposed === OTHER_PLACE && (
           <Field label="Describa el lugar" htmlFor="rl-place" error={errors.proposed_place?.message}>
-            <Input id="rl-place" placeholder="Ej.: detrás del invernadero 2" {...form.register('proposed_place')} />
+            <Input id="rl-place" placeholder="Ej.: detrás del invernadero 2" maxLength={200} {...form.register('proposed_place')} />
           </Field>
         )}
       </div>
@@ -275,6 +277,7 @@ function FinishFields({ relocation, locations, onDone }: { relocation: Relocatio
   const destinations = locations.filter((l) => l.id !== relocation.origin_location?.id)
   const suggested = destinations.find((l) => l.id === relocation.proposed_location?.id)
   const form = useForm<FinishValues>({
+    mode: 'onTouched',
     resolver: zodResolver(finishSchema),
     defaultValues: { destination_location_id: suggested ? String(suggested.id) : '', new_orientation: '', work_notes: '' },
   })
@@ -325,7 +328,7 @@ function FinishFields({ relocation, locations, onDone }: { relocation: Relocatio
         </Field>
       </div>
       <Field label="Trabajo realizado" htmlFor="rl-notes" error={errors.work_notes?.message}>
-        <Textarea id="rl-notes" rows={3} placeholder="Desmontaje, traslado, anclaje de postes, tensado de la malla y prueba de la estación." {...form.register('work_notes')} />
+        <Textarea id="rl-notes" rows={3} maxLength={4000} placeholder="Desmontaje, traslado, anclaje de postes, tensado de la malla y prueba de la estación." {...form.register('work_notes')} />
       </Field>
       <p className="text-muted-foreground text-xs">
         Al finalizar, el atrapanieblas y sus estaciones IoT pasan a la nueva ubicación (se conserva el historial).
@@ -345,7 +348,7 @@ const rejectSchema = z.object({
 })
 
 function RejectForm({ relocation, onDone }: { relocation: Relocation; onDone: (r: Relocation) => void }) {
-  const form = useForm<z.infer<typeof rejectSchema>>({ resolver: zodResolver(rejectSchema), defaultValues: { reason: '' } })
+  const form = useForm<z.infer<typeof rejectSchema>>({ mode: 'onTouched', resolver: zodResolver(rejectSchema), defaultValues: { reason: '' } })
   const reject = useMutation({
     mutationFn: async (v: z.infer<typeof rejectSchema>) => (await api.post<Relocation>(`/relocations/${relocation.id}/reject`, v)).data,
     onSuccess: onDone,
@@ -353,7 +356,7 @@ function RejectForm({ relocation, onDone }: { relocation: Relocation; onDone: (r
   return (
     <form onSubmit={form.handleSubmit((v) => reject.mutate(v))} className="grid gap-3" noValidate>
       <Field label="Motivo del rechazo" htmlFor="rl-reject" error={form.formState.errors.reason?.message}>
-        <Textarea id="rl-reject" rows={2} placeholder="Ej.: no hay otro lugar con suficiente niebla dentro del predio." {...form.register('reason')} />
+        <Textarea id="rl-reject" rows={2} maxLength={1000} placeholder="Ej.: no hay otro lugar con suficiente niebla dentro del predio." {...form.register('reason')} />
       </Field>
       <ErrorAlert error={reject.error} />
       <div>

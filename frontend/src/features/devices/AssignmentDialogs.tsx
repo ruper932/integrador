@@ -40,7 +40,12 @@ function DeviceFields({ device, fogCollectors, onClose }: { device: Device; fogC
   const qc = useQueryClient()
   const [name, setName] = useState(device.name)
   const [fogId, setFogId] = useState(device.fog_collector_id ? String(device.fog_collector_id) : '')
-  const nameError = name.trim().length < 2 ? 'Ingrese un nombre de al menos 2 caracteres' : undefined
+  const nameError =
+    name.trim().length < 2
+      ? 'Ingrese un nombre de al menos 2 caracteres'
+      : name.trim().length > 120
+        ? 'Máximo 120 caracteres'
+        : undefined
   const save = useMutation({
     mutationFn: () => {
       const fogCollectorId = idOrNull(fogId)
@@ -68,7 +73,7 @@ function DeviceFields({ device, fogCollectors, onClose }: { device: Device; fogC
       }}
     >
       <Field label="Nombre" htmlFor="ed-name" error={nameError}>
-        <Input id="ed-name" value={name} onChange={(e) => setName(e.target.value)} />
+        <Input id="ed-name" maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
       </Field>
       <Field
         label="Atrapanieblas"
@@ -145,7 +150,7 @@ function SensorFields({
   const errors = {
     fog: sensor.sensor_type.code === VOLUME && !fogId ? 'El volumen captado requiere un atrapanieblas' : undefined,
     tank: sensor.sensor_type.code === TANK_LEVEL && !tankId ? 'El nivel de almacenamiento requiere un tanque' : undefined,
-    model: model.length > 80 ? 'Máximo 80 caracteres' : undefined,
+    model: model.trim().length > 80 ? 'Máximo 80 caracteres' : undefined,
   }
   const invalid = Object.values(errors).some(Boolean)
   const save = useMutation({
@@ -171,7 +176,7 @@ function SensorFields({
     >
       <div className="col-span-full">
         <Field label="Modelo" htmlFor="es-model" error={errors.model}>
-          <Input id="es-model" placeholder="SHT31" value={model} onChange={(e) => setModel(e.target.value)} />
+          <Input id="es-model" placeholder="SHT31" maxLength={80} value={model} onChange={(e) => setModel(e.target.value)} />
         </Field>
       </div>
       <Field

@@ -17,11 +17,11 @@ import { useHasPermission } from '@/features/auth/useAuth'
 import { ORIENTATIONS, RELOCATION_STATUS_LABELS } from '@/features/relocations/labels'
 import { FilterToolbar } from '@/features/reports/FilterToolbar'
 import type { FilterValues } from '@/features/reports/ReportFilterField'
-import { api } from '@/lib/api'
+import { api, applyFieldErrors } from '@/lib/api'
 import { formatCalendarDate, formatDate, formatNumber, relativeTime } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { todayIso } from '@/lib/people'
-import { name, numberOrNull, optionalNumber, pastOrToday } from '@/lib/validation'
+import { ALLOW, name, numberOrNull, optionalNumber, pastOrToday } from '@/lib/validation'
 import type { RelocationStatus, StationLink } from '@/types/api'
 
 interface Overview {
@@ -349,10 +349,13 @@ const editSchema = z
     path: ['longitude'],
   })
 type EditValues = z.infer<typeof editSchema>
+// Mismos nombres que la API (atrapanieblas y ubicación): un 422 del servidor se muestra en su campo.
+const EDIT_FIELDS = ['name', 'mesh_area_m2', 'mesh_type', 'orientation', 'installed_on', 'latitude', 'longitude', 'altitude_m'] as const
 
 function EditDialog({ f, onClose }: { f: Overview; onClose: () => void }) {
   const qc = useQueryClient()
   const form = useForm<EditValues>({
+    mode: 'onTouched',
     resolver: zodResolver(editSchema),
     defaultValues: {
       name: f.name,
@@ -386,10 +389,11 @@ function EditDialog({ f, onClose }: { f: Overview; onClose: () => void }) {
       qc.invalidateQueries({ queryKey: ['fog-collectors'] })
       onClose()
     },
+    onError: (e) => applyFieldErrors(e, form.setError, EDIT_FIELDS),
   })
   const { errors } = form.formState
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
+    <Dialog open onOpenChange={(o) => !o && !save.isPending && onClose()}>
       <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Editar {f.code}</DialogTitle>
@@ -400,14 +404,14 @@ function EditDialog({ f, onClose }: { f: Overview; onClose: () => void }) {
         </DialogHeader>
         <form className="grid gap-3" onSubmit={form.handleSubmit((v) => save.mutate(v))} noValidate>
           <Field label="Nombre" htmlFor="fc-name" error={errors.name?.message}>
-            <Input id="fc-name" {...form.register('name')} />
+            <Input id="fc-name" maxLength={120} {...form.register('name')} />
           </Field>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Área de malla (m²)" htmlFor="fc-area" error={errors.mesh_area_m2?.message}>
-              <Input id="fc-area" inputMode="decimal" {...form.register('mesh_area_m2')} />
+              <Input id="fc-area" inputMode="decimal" maxLength={9} allow={ALLOW.decimal} {...form.register('mesh_area_m2')} />
             </Field>
             <Field label="Tipo de malla" htmlFor="fc-type" error={errors.mesh_type?.message}>
-              <Input id="fc-type" placeholder="Raschel 35 %" {...form.register('mesh_type')} />
+              <Input id="fc-type" placeholder="Raschel 35 %" maxLength={80} {...form.register('mesh_type')} />
             </Field>
             <Field label="Orientación" htmlFor="fc-orient">
               <NativeSelect id="fc-orient" {...form.register('orientation')}>
@@ -430,20 +434,20 @@ function EditDialog({ f, onClose }: { f: Overview; onClose: () => void }) {
           {f.location && (
             <div className="grid gap-3 sm:grid-cols-3">
               <Field label="Latitud" htmlFor="fc-lat" hint="Ej.: -15.4021" error={errors.latitude?.message}>
-                <Input id="fc-lat" inputMode="decimal" {...form.register('latitude')} />
+                <Input id="fc-lat" inputMode="decimal" maxLength={11} allow={ALLOW.signedDecimal} {...form.register('latitude')} />
               </Field>
               <Field label="Longitud" htmlFor="fc-lon" hint="Ej.: -68.9384" error={errors.longitude?.message}>
-                <Input id="fc-lon" inputMode="decimal" {...form.register('longitude')} />
+                <Input id="fc-lon" inputMode="decimal" maxLength={11} allow={ALLOW.signedDecimal} {...form.register('longitude')} />
               </Field>
               <Field label="Altitud (m)" htmlFor="fc-alt" error={errors.altitude_m?.message}>
-                <Input id="fc-alt" inputMode="decimal" {...form.register('altitude_m')} />
+                <Input id="fc-alt" inputMode="decimal" maxLength={7} allow={ALLOW.signedDecimal} {...form.register('altitude_m')} />
               </Field>
             </div>
           )}
           <ErrorAlert error={save.error} />
           <div>
             <Button type="submit" disabled={save.isPending}>
-              Guardar cambios
+              {save.isPending ? 'Guardando…' : 'Guardar cambios'}
             </Button>
           </div>
         </form>

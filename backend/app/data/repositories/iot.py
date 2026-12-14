@@ -213,7 +213,7 @@ class SensorReadingRepository(Repository[SensorReading]):
             )
             .order_by(SensorReading.measured_at, SensorReading.id)
         )
-        return [(t, at, float(v)) for t, at, v in self.session.execute(stmt).tuples()]
+        return [(t, at, float(v)) for t, at, v in self.session.execute(stmt)]
 
     def latest_valid_per_sensor(self, device_id: int | None = None) -> Sequence[SensorReading]:
         stmt = (
